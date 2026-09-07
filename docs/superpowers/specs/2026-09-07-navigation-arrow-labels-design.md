@@ -17,7 +17,8 @@ and therefore remain available to assistive technology.
 Extend the browser app test fixture/assertions to check both labels, then run
 the relevant Node browser tests plus the repository's Python tests and lint.
 
-## Deployment
+## Activation
 
-After verification, deploy the checkout with the repository's existing
-`deploy/deploy.sh` procedure and confirm the local/public health endpoints.
+Static files are read from disk on every request, so frontend-only changes do
+not require `deploy/deploy.sh` or a service restart. If a restart is desired,
+use `sudo systemctl restart tsumego.service`.

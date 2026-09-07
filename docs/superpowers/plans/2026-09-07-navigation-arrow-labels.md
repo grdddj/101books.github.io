@@ -20,4 +20,5 @@
 - [ ] Add assertions that the two buttons expose those exact labels.
 - [ ] Run the focused browser test, then the full documented test and lint commands.
 - [ ] Review documentation impact and commit the implementation.
-- [ ] Deploy with `sudo ./deploy/deploy.sh` and verify health/public endpoints.
+- [ ] Note that static frontend changes are live on the next request; use
+  `sudo systemctl restart tsumego.service` only when a restart is needed.

@@ -344,9 +344,10 @@ normalizes it to one canonical prefix. `--data-dir` selects the directory holdin
 profiles, credentials, the event log and the log file.
 
 Static files and the HTML shell are read from disk on every request, so editing
-`reader/static/` takes effect immediately. Changing `reader/server.py` or
-`reader/api.py` needs a restart, and changing the dependencies needs another
-`sudo ./deploy/deploy.sh`:
+`reader/static/` takes effect immediately; a full deployment is not needed for
+frontend-only changes. When a restart is needed after changing
+`reader/server.py` or `reader/api.py`, use the service command below. Changing
+the dependencies needs another `sudo ./deploy/deploy.sh`:
 
 ```bash
 sudo systemctl restart tsumego.service

@@ -5,6 +5,12 @@ import vm from "node:vm";
 
 const appSource = await readFile(new URL("../reader/static/app.js", import.meta.url), "utf8");
 const appCss = await readFile(new URL("../reader/static/app.css", import.meta.url), "utf8");
+const appHtml = await readFile(new URL("../reader/static/index.html", import.meta.url), "utf8");
+
+test("navigation buttons show directional arrows", () => {
+  assert.match(appHtml, /<button id="previous"[^>]*>← Previous<\/button>/);
+  assert.match(appHtml, /<button id="next"[^>]*>Next →<\/button>/);
+});
 
 function createElement(documentState) {
   const listeners = new Map();

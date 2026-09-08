@@ -49,7 +49,6 @@
         >
           Activity
         </button>
-        <button id="report-problem" type="button" disabled>Report problem</button>
         <button id="my-collection" type="button" disabled>My collection</button>
         <button
           id="show-stats"
@@ -189,18 +188,21 @@
       ></p>
       <p id="status-feedback" role="status" aria-live="polite"></p>
       <nav class="reader-controls" aria-label="Problem controls">
-        <button
-          id="show-solution"
-          type="button"
-          class="solution-toggle"
-          aria-controls="board"
-          aria-expanded="false"
-          disabled
-        >
-          Show solution
-        </button>
+        <div class="reader-controls__actions">
+          <button id="report-problem" type="button" disabled>Report problem</button>
+          <button
+            id="show-solution"
+            type="button"
+            class="solution-toggle"
+            aria-controls="board"
+            aria-expanded="false"
+            disabled
+          >
+            Show solution
+          </button>
+          <button id="add-to-collection" type="button" disabled>Add to my collection</button>
+        </div>
         <button id="solved" type="button" aria-pressed="false" disabled>Solved</button>
-        <button id="add-to-collection" type="button" disabled>Add to my collection</button>
         <div class="reader-controls__secondary">
           <button id="previous" type="button" disabled>← Previous</button>
           <button

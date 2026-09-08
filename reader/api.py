@@ -69,6 +69,11 @@ class ProgressRequest(ReaderRequest):
     duration_seconds: int | None = None
 
 
+class ReportRequest(ReaderRequest):
+    problem_id: str
+    text: str
+
+
 def validation_message(exception: ValidationError) -> str:
     """Describe a rejected body without repeating any of it back.
 
@@ -124,6 +129,7 @@ def create_app(
     collections: "list[Collection]",
     activity_context: dict[str, tuple[str, str, int]],
     progress_store: "ProgressStore",
+    report_store: object,
     auth_store: AuthStore,
     admin_store: AdminStore,
     usage_report: Callable[[int], dict[str, object]],
@@ -346,6 +352,33 @@ def create_app(
             return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Progress storage is unavailable")
 
         return json_response(HTTPStatus.OK, {"problems": problems}, cache_control="no-store")
+
+    @app.post(route("/api/reports"))
+    async def _report_problem(request: Request) -> Response:
+        try:
+            body = ReportRequest.model_validate(await read_json_body(request))
+        except OverflowError:
+            return error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Request body is too large")
+        except ValidationError as failure:
+            return error(HTTPStatus.BAD_REQUEST, validation_message(failure))
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as failure:
+            return error(HTTPStatus.BAD_REQUEST, str(failure))
+        user = authenticated_user(request)
+        if user is None:
+            return error(HTTPStatus.UNAUTHORIZED, "Sign in required")
+        if body.problem_id not in progress_store.problem_ids:
+            return error(HTTPStatus.BAD_REQUEST, "Unknown problem")
+        text = body.text.strip()
+        if not text or len(text) > 2000:
+            return error(
+                HTTPStatus.BAD_REQUEST, "Report text must be between 1 and 2000 characters"
+            )
+        try:
+            report_store.record(user, body.problem_id, text)
+        except OSError:
+            return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Report storage is unavailable")
+        record(request, "problem.reported", user=user, problem_id=body.problem_id)
+        return json_response(HTTPStatus.CREATED, {"reported": True}, cache_control="no-store")
 
     @readable(route("/api/activity"))
     def _activity(request: Request) -> Response:

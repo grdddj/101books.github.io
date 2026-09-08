@@ -11,6 +11,7 @@ test("navigation buttons show directional arrows", () => {
   assert.match(appHtml, /<button id="previous"[^>]*>← Previous<\/button>/);
   assert.match(appHtml, /<button id="next"[^>]*>Next →<\/button>/);
   assert.match(appHtml, /<button id="next-unsolved"[^>]*>Next unsolved<\/button>/);
+  assert.match(appHtml, /<button id="report-problem"[^>]*>Report problem<\/button>/);
 });
 
 function createElement(documentState) {
@@ -145,6 +146,7 @@ function loadApp({
             selector === "#activity-panel" ||
             selector === "#stats-panel" ||
             selector === "#profile-panel" ||
+            selector === "#report-panel" ||
             selector === "#modal-backdrop"
           ) {
             element.hidden = true;

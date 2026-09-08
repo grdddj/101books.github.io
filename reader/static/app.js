@@ -32,6 +32,12 @@ const activityPanel = document.querySelector("#activity-panel");
 const closeActivityPanelButton = document.querySelector("#close-activity-panel");
 const activityList = document.querySelector("#activity-list");
 const activityEmpty = document.querySelector("#activity-empty");
+const reportButton = document.querySelector("#report-problem");
+const reportPanel = document.querySelector("#report-panel");
+const closeReportPanelButton = document.querySelector("#close-report-panel");
+const reportForm = document.querySelector("#report-form");
+const reportText = document.querySelector("#report-text");
+const reportStatus = document.querySelector("#report-status");
 const statsButton = document.querySelector("#show-stats");
 const statsPanel = document.querySelector("#stats-panel");
 const closeStatsPanelButton = document.querySelector("#close-stats-panel");
@@ -1058,6 +1064,7 @@ function setCollectionControlsDisabled(disabled) {
   if (changeCollectionButton) changeCollectionButton.disabled = disabled;
   if (activityButton) activityButton.disabled = disabled;
   if (statsButton) statsButton.disabled = disabled;
+  if (reportButton) reportButton.disabled = disabled;
   // The profile stays reachable even when the catalog failed to load: that is
   // exactly when a wrong name most needs correcting.
   if (profileButton) profileButton.disabled = false;
@@ -1081,6 +1088,35 @@ function showError(error) {
   }
 }
 
+function openReportPanel() {
+  if (!reportPanel || !hasCollection() || isDialogOpen()) return;
+  reportPanel.hidden = false;
+  reportText.value = "";
+  reportStatus.textContent = "";
+  reportText.focus();
+}
+
+function closeReportPanel() {
+  if (reportPanel) reportPanel.hidden = true;
+}
+
+async function submitReport(event) {
+  event.preventDefault();
+  if (!hasCollection() || !reportText.value.trim()) return;
+  reportStatus.textContent = "Sending…";
+  try {
+    await fetchJson("/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ problem_id: collection.problems[currentIndex].id, text: reportText.value }),
+    });
+    reportStatus.textContent = "Report sent. Thank you.";
+    reportText.value = "";
+  } catch (error) {
+    reportStatus.textContent = error instanceof Error ? error.message : String(error);
+  }
+}
+
 function isCollectionPanelOpen() {
   return Boolean(collectionPanel && !collectionPanel.hidden);
 }
@@ -1094,7 +1130,8 @@ function isDialogOpen() {
     isCollectionPanelOpen() ||
     isActivityPanelOpen() ||
     isStatsPanelOpen() ||
-    isProfilePanelOpen()
+    isProfilePanelOpen() ||
+    Boolean(reportPanel && !reportPanel.hidden)
   );
 }
 
@@ -1843,6 +1880,9 @@ changeCollectionButton?.addEventListener("click", openCollectionPanel);
 closeCollectionPanelButton?.addEventListener("click", closeCollectionPanel);
 activityButton?.addEventListener("click", openActivityPanel);
 closeActivityPanelButton?.addEventListener("click", closeActivityPanel);
+reportButton?.addEventListener("click", openReportPanel);
+closeReportPanelButton?.addEventListener("click", closeReportPanel);
+reportForm?.addEventListener("submit", submitReport);
 statsButton?.addEventListener("click", openStatsPanel);
 closeStatsPanelButton?.addEventListener("click", () => closeStatsPanel());
 window.addEventListener("popstate", loadCollectionFromHistory);

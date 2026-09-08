@@ -67,6 +67,28 @@ class StorageCorruptionError(Exception):
     """Raised when the persisted progress document does not match its schema."""
 
 
+class ReportStore:
+    """Append-only problem reports kept separate from progress documents."""
+
+    def __init__(self, data_directory: Path) -> None:
+        self.path = data_directory / "reports.jsonl"
+        self._lock = threading.Lock()
+
+    def record(self, user: str, problem_id: str, text: str) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "user": user,
+            "problem_id": problem_id,
+            "text": text,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        with self._lock, self.path.open("a", encoding="utf-8") as output:
+            json.dump(entry, output)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+
+
 @dataclass
 class _UserLockEntry:
     lock: LockType
@@ -597,6 +619,7 @@ def create_server(
         data_directory,
         {problem.problem_id for collection in collections for problem in collection.problems},
     )
+    report_store = ReportStore(data_directory)
     event_log = EventLog(data_directory)
 
     def usage_report(days: int) -> dict[str, object]:
@@ -615,6 +638,7 @@ def create_server(
             for problem in collection.problems
         },
         progress_store=progress_store,
+        report_store=report_store,
         auth_store=AuthStore(data_directory),
         admin_store=AdminStore(data_directory),
         usage_report=usage_report,

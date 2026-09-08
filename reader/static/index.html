@@ -49,6 +49,7 @@
         >
           Activity
         </button>
+        <button id="report-problem" type="button" disabled>Report problem</button>
         <button
           id="show-stats"
           type="button"
@@ -155,6 +156,18 @@
       <div id="stats-windows" class="stats-windows" role="group" aria-label="Reporting window"></div>
       <p id="stats-status" class="stats-status" role="status" aria-live="polite" hidden></p>
       <div id="stats-content" class="stats-content"></div>
+    </section>
+    <section id="report-panel" class="activity-panel" role="dialog" aria-modal="true" aria-labelledby="report-panel-title" hidden>
+      <div class="activity-panel__header">
+        <h2 id="report-panel-title">Report problem</h2>
+        <button id="close-report-panel" type="button">Close</button>
+      </div>
+      <form id="report-form">
+        <label for="report-text">What is wrong with this problem?</label>
+        <textarea id="report-text" maxlength="2000" required></textarea>
+        <button type="submit">Send report</button>
+        <p id="report-status" role="status" aria-live="polite"></p>
+      </form>
     </section>
     <main id="app" class="reader">
       <div class="problem-heading">

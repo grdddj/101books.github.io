@@ -51,6 +51,12 @@ within it. Their IDs use the form `<booklet-slug>:<section>/<problem>@<occurrenc
 so solving a position in one booklet never marks another booklet's position
 complete.
 
+The reader also provides a **Next unsolved** action, which jumps to the next
+unmarked problem and wraps around the current booklet. **Add to my collection**
+stores selected problems in that browser's local storage; **My collection** opens
+the saved set as a private practice list. **Report problem** sends a signed-in
+text report to the server, where reports are appended to `reader-data/reports.jsonl`.
+
 ## Profiles and passwords
 
 There is no registration step: logging in with a name that nobody holds creates

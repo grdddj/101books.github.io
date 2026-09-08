@@ -394,6 +394,21 @@ test("a personal collection numbers its problems from one", async () => {
   assert.equal(elements.get("#problem-ordinal").textContent, "Problem 1 of 1");
 });
 
+test("a personal collection can remove its current problem", async () => {
+  const fetchImpl = createFetch({ startNumber: 78 });
+  const { context, elements } = loadApp({ fetchImpl, savedName: "Ada" });
+
+  await context.readerTestApi.startReader();
+  context.readerTestApi.addCurrentToMyCollection();
+  context.readerTestApi.openMyCollection();
+  assert.equal(elements.get("#add-to-collection").textContent, "Remove from My Collection");
+
+  elements.get("#add-to-collection").click();
+
+  assert.equal(elements.get("#status-feedback").textContent, "Your collection is empty.");
+  assert.equal(elements.get("#add-to-collection").disabled, true);
+});
+
 test("a configured base path prefixes API calls and collection history", async () => {
   const calls = [];
   const fetchImpl = async (path, options = {}) => {

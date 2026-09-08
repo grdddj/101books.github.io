@@ -485,11 +485,38 @@ function addCurrentToMyCollection() {
   if (!hasCollection()) return;
   const problems = getMyCollection();
   const current = collection.problems[currentIndex];
+  if (collection.slug === "my-collection") {
+    removeCurrentFromMyCollection();
+    return;
+  }
   if (!problems.some(({ id }) => id === current.id)) {
     problems.push(current);
     saveMyCollection(problems);
   }
   statusFeedback.textContent = "Added to your collection.";
+}
+
+function removeCurrentFromMyCollection() {
+  if (collection?.slug !== "my-collection") return;
+  const current = collection.problems[currentIndex];
+  const problems = getMyCollection().filter(({ id }) => id !== current.id);
+  saveMyCollection(problems);
+  if (problems.length === 0) {
+    collection = undefined;
+    collectionTitle.textContent = "Go problem reader";
+    problemOrdinal.textContent = "";
+    progressSummary.textContent = "";
+    setControlsDisabled(true);
+    setCollectionControlsDisabled(false);
+    reportButton.disabled = true;
+    addToCollectionButton.disabled = true;
+    statusFeedback.textContent = "Your collection is empty.";
+    return;
+  }
+  collection.problems = problems;
+  currentIndex = Math.min(currentIndex, problems.length - 1);
+  renderReader();
+  statusFeedback.textContent = "Removed from your collection.";
 }
 
 function openMyCollection() {
@@ -839,6 +866,8 @@ function renderReader() {
     collectionTitle.textContent = collection.title;
     problemOrdinal.textContent = `Problem ${currentIndex + 1} of ${collection.problems.length}`;
     progressSummary.textContent = `Solved: ${solvedCount} · Revisit: ${revisitCount} · Total: ${collection.problems.length}`;
+    addToCollectionButton.textContent =
+      collection.slug === "my-collection" ? "Remove from My Collection" : "Add to my collection";
     renderRevisitProgress();
     previousButton.disabled = controlsDisabled || currentIndex === 0;
     nextUnsolvedButton.disabled =

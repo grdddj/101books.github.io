@@ -837,7 +837,7 @@ function renderReader() {
     const controlsDisabled = isSaving || isLoadingCollection;
 
     collectionTitle.textContent = collection.title;
-    problemOrdinal.textContent = `Problem ${problem.number} of ${collection.problems.length}`;
+    problemOrdinal.textContent = `Problem ${currentIndex + 1} of ${collection.problems.length}`;
     progressSummary.textContent = `Solved: ${solvedCount} · Revisit: ${revisitCount} · Total: ${collection.problems.length}`;
     renderRevisitProgress();
     previousButton.disabled = controlsDisabled || currentIndex === 0;

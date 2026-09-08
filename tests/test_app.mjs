@@ -196,6 +196,8 @@ globalThis.readerTestApi = {
   refreshRole: typeof refreshRole === "function" ? refreshRole : undefined,
   isAdmin: () => isAdmin,
   openCollectionPanel: typeof openCollectionPanel === "function" ? openCollectionPanel : undefined,
+  addCurrentToMyCollection: typeof addCurrentToMyCollection === "function" ? addCurrentToMyCollection : undefined,
+  openMyCollection: typeof openMyCollection === "function" ? openMyCollection : undefined,
   queueReaderWheel: () => handleWheel({ deltaY: 100, target: reader }),
   formatDuration: typeof formatDuration === "function" ? formatDuration : undefined,
   registerServiceWorker: typeof registerServiceWorker === "function" ? registerServiceWorker : undefined,
@@ -267,18 +269,18 @@ function sessionResponse(path, options = {}, { known = ["Ada", "Grace"], admins 
   });
 }
 
-function createProblems() {
+function createProblems(startNumber = 1) {
   return Array.from({ length: 6 }, (_, index) => ({
     id: `problem-${index + 1}`,
-    number: index + 1,
+    number: startNumber + index,
     black: ["aa"],
     white: [],
     solution: [{ color: "black", at: "bb" }],
   }));
 }
 
-function createFetch({ rejectPut = false, putNetworkError = false, admins = [] } = {}) {
-  const problems = createProblems();
+function createFetch({ rejectPut = false, putNetworkError = false, admins = [], startNumber = 1 } = {}) {
+  const problems = createProblems(startNumber);
   return async (path, options = {}) => {
     const session = sessionResponse(path, options, { admins });
     if (session) return session;
@@ -379,6 +381,17 @@ test("a collection URL selects its catalog entry on startup", async () => {
 
   assert.equal(context.readerTestApi.getCollectionPath().slug, "test-collection");
   assert.equal(elements.get("#collection-title").textContent, "Test collection");
+});
+
+test("a personal collection numbers its problems from one", async () => {
+  const fetchImpl = createFetch({ startNumber: 78 });
+  const { context, elements } = loadApp({ fetchImpl, savedName: "Ada" });
+
+  await context.readerTestApi.startReader();
+  context.readerTestApi.addCurrentToMyCollection();
+  context.readerTestApi.openMyCollection();
+
+  assert.equal(elements.get("#problem-ordinal").textContent, "Problem 1 of 1");
 });
 
 test("a configured base path prefixes API calls and collection history", async () => {

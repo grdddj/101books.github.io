@@ -38,6 +38,8 @@ const closeReportPanelButton = document.querySelector("#close-report-panel");
 const reportForm = document.querySelector("#report-form");
 const reportText = document.querySelector("#report-text");
 const reportStatus = document.querySelector("#report-status");
+const myCollectionButton = document.querySelector("#my-collection");
+const addToCollectionButton = document.querySelector("#add-to-collection");
 const statsButton = document.querySelector("#show-stats");
 const statsPanel = document.querySelector("#stats-panel");
 const closeStatsPanelButton = document.querySelector("#close-stats-panel");
@@ -83,6 +85,7 @@ let sessionToken;
 let offerCreateFor;
 
 const COLLECTION_STORAGE_KEY = "static-go-reader-collection";
+const MY_COLLECTION_STORAGE_KEY = "static-go-reader-my-collection";
 const CATEGORY_STORAGE_KEY = "static-go-reader-categories";
 const USER_STORAGE_KEY = "static-go-reader-user";
 const TOKEN_STORAGE_KEY = "static-go-reader-token";
@@ -463,6 +466,44 @@ function getSavedCollection(collectionCatalog) {
   return collectionCatalog.some(({ slug }) => slug === saved)
     ? saved
     : collectionCatalog[0].slug;
+}
+
+function getMyCollection() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MY_COLLECTION_STORAGE_KEY) || "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMyCollection(problems) {
+  localStorage.setItem(MY_COLLECTION_STORAGE_KEY, JSON.stringify(problems));
+}
+
+function addCurrentToMyCollection() {
+  if (!hasCollection()) return;
+  const problems = getMyCollection();
+  const current = collection.problems[currentIndex];
+  if (!problems.some(({ id }) => id === current.id)) {
+    problems.push(current);
+    saveMyCollection(problems);
+  }
+  statusFeedback.textContent = "Added to your collection.";
+}
+
+function openMyCollection() {
+  const problems = getMyCollection();
+  if (problems.length === 0) {
+    statusFeedback.textContent = "Your collection is empty.";
+    return;
+  }
+  collection = { slug: "my-collection", title: "My collection", problems };
+  statuses = {};
+  currentIndex = 0;
+  isSolutionShown = false;
+  renderReader();
+  statusFeedback.textContent = "Opened your collection.";
 }
 
 function collectionPath(slug, number) {
@@ -1065,6 +1106,8 @@ function setCollectionControlsDisabled(disabled) {
   if (activityButton) activityButton.disabled = disabled;
   if (statsButton) statsButton.disabled = disabled;
   if (reportButton) reportButton.disabled = disabled;
+  if (myCollectionButton) myCollectionButton.disabled = disabled;
+  if (addToCollectionButton) addToCollectionButton.disabled = disabled;
   // The profile stays reachable even when the catalog failed to load: that is
   // exactly when a wrong name most needs correcting.
   if (profileButton) profileButton.disabled = false;
@@ -1883,6 +1926,8 @@ closeActivityPanelButton?.addEventListener("click", closeActivityPanel);
 reportButton?.addEventListener("click", openReportPanel);
 closeReportPanelButton?.addEventListener("click", closeReportPanel);
 reportForm?.addEventListener("submit", submitReport);
+myCollectionButton?.addEventListener("click", openMyCollection);
+addToCollectionButton?.addEventListener("click", addCurrentToMyCollection);
 statsButton?.addEventListener("click", openStatsPanel);
 closeStatsPanelButton?.addEventListener("click", () => closeStatsPanel());
 window.addEventListener("popstate", loadCollectionFromHistory);

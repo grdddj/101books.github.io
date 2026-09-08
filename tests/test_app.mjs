@@ -12,6 +12,8 @@ test("navigation buttons show directional arrows", () => {
   assert.match(appHtml, /<button id="next"[^>]*>Next →<\/button>/);
   assert.match(appHtml, /<button id="next-unsolved"[^>]*>Next unsolved<\/button>/);
   assert.match(appHtml, /<button id="report-problem"[^>]*>Report problem<\/button>/);
+  assert.match(appHtml, /<button id="my-collection"[^>]*>My collection<\/button>/);
+  assert.match(appHtml, /<button id="add-to-collection"[^>]*>Add to my collection<\/button>/);
 });
 
 function createElement(documentState) {

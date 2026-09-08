@@ -8,6 +8,7 @@ const statusFeedback = document.querySelector("#status-feedback");
 const previousButton = document.querySelector("#previous");
 const solvedButton = document.querySelector("#solved");
 const revisitButton = document.querySelector("#revisit");
+const nextUnsolvedButton = document.querySelector("#next-unsolved");
 const nextButton = document.querySelector("#next");
 const showSolutionButton = document.querySelector("#show-solution");
 const solutionNote = document.querySelector("#solution-note");
@@ -436,6 +437,14 @@ function nextRevisitIndex(problems, statuses, from) {
   return -1;
 }
 
+function nextUnsolvedIndex(problems, statuses, from) {
+  for (let step = 1; step <= problems.length; step += 1) {
+    const index = (from + step) % problems.length;
+    if (!statuses[problems[index].id]) return index;
+  }
+  return -1;
+}
+
 // Where a mark on `from` should leave the reader. -1 means stay put: either the
 // booklet ends here or the drill just ran out of flags.
 function indexAfterMark(problems, statuses, from) {
@@ -785,6 +794,8 @@ function renderReader() {
     progressSummary.textContent = `Solved: ${solvedCount} · Revisit: ${revisitCount} · Total: ${collection.problems.length}`;
     renderRevisitProgress();
     previousButton.disabled = controlsDisabled || currentIndex === 0;
+    nextUnsolvedButton.disabled =
+      controlsDisabled || nextUnsolvedIndex(collection.problems, statuses, currentIndex) === -1;
     nextButton.disabled = controlsDisabled || collection.problems.length === currentIndex + 1;
     // A solved problem has nothing left to record, so Solved stops being an
     // action and becomes a label.
@@ -1035,6 +1046,7 @@ function setControlsDisabled(disabled) {
     previousButton,
     solvedButton,
     revisitButton,
+    nextUnsolvedButton,
     nextButton,
   ]) {
     button.disabled = disabled;
@@ -1812,6 +1824,11 @@ async function startReader() {
 }
 
 previousButton.addEventListener("click", () => navigate(-1));
+nextUnsolvedButton.addEventListener("click", () => {
+  if (!hasCollection() || isSaving || isLoadingCollection || isDialogOpen()) return;
+  const index = nextUnsolvedIndex(collection.problems, statuses, currentIndex);
+  if (index !== -1) goToIndex(index);
+});
 nextButton.addEventListener("click", () => navigate(1));
 showSolutionButton?.addEventListener("click", toggleSolution);
 solvedButton.addEventListener("click", () => setCurrentStatus("solved"));

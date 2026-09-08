@@ -10,6 +10,7 @@ const appHtml = await readFile(new URL("../reader/static/index.html", import.met
 test("navigation buttons show directional arrows", () => {
   assert.match(appHtml, /<button id="previous"[^>]*>← Previous<\/button>/);
   assert.match(appHtml, /<button id="next"[^>]*>Next →<\/button>/);
+  assert.match(appHtml, /<button id="next-unsolved"[^>]*>Next unsolved<\/button>/);
 });
 
 function createElement(documentState) {

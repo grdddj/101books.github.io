@@ -66,6 +66,7 @@ h1 {
 .collection-panel button,
 .activity-panel button,
 .stats-panel button,
+.report-panel button,
 .reports-list button {
   min-height: 2.4rem;
   padding: 0.4rem 0.7rem;
@@ -79,6 +80,7 @@ h1 {
 .collection-panel button:hover:not(:disabled),
 .activity-panel button:hover:not(:disabled),
 .stats-panel button:hover:not(:disabled),
+.report-panel button:hover:not(:disabled),
 .reports-list button:hover:not(:disabled) {
   background: #efe5d8;
 }
@@ -87,6 +89,7 @@ h1 {
 .collection-panel button:disabled,
 .activity-panel button:disabled,
 .stats-panel button:disabled,
+.report-panel button:disabled,
 .reports-list button:disabled {
   cursor: not-allowed;
   opacity: 0.48;
@@ -116,7 +119,8 @@ h1 {
 
 /* The profile dialog is narrower than the browsing panels: it holds one field
    and three buttons, not a list of 108 booklets. */
-.profile-panel {
+.profile-panel,
+.report-panel {
   position: fixed;
   z-index: 4;
   top: 1rem;
@@ -132,7 +136,14 @@ h1 {
   box-shadow: 0 0.5rem 2rem rgb(62 40 17 / 32%);
 }
 
-.profile-panel__header {
+/* Wider than the profile form: a couple of sentences of prose in a 26rem box
+   turns the textarea into a slot. */
+.report-panel {
+  width: min(100% - 2rem, 32rem);
+}
+
+.profile-panel__header,
+.report-panel__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -141,7 +152,8 @@ h1 {
   border-bottom: 1px solid #d8cec0;
 }
 
-.profile-panel__header h2 {
+.profile-panel__header h2,
+.report-panel__header h2 {
   margin: 0;
   font-size: 1.1rem;
 }
@@ -836,4 +848,87 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.report-form {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+
+/* Names the position being reported, so the text does not have to. */
+.report-form__position {
+  margin: 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.35rem;
+  background: #efe5d8;
+  color: #5c5147;
+  font-size: 0.85rem;
+}
+
+.report-form__prompt {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.report-form__label {
+  color: #5c5147;
+  font-size: 0.9rem;
+}
+
+.report-form__remaining {
+  color: #8c2f1d;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-form__input {
+  min-height: 7rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #7b6a59;
+  border-radius: 0.35rem;
+  background: #fffdf9;
+  color: inherit;
+  font: inherit;
+  /* Vertical only: dragged sideways it would spill out of the panel. */
+  resize: vertical;
+}
+
+.report-form__status {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.report-form__status--error {
+  color: #8c2f1d;
+}
+
+.report-form__status--sent {
+  color: #17603c;
+}
+
+.report-form__actions {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.report-panel .report-form__actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 2.9rem;
+}
+
+/* Scoped through the actions row for the same reason the profile form is: a
+   bare class loses to `.report-panel button` and the fill reverts to cream. */
+.report-panel .report-form__actions .report-form__send {
+  border-color: #17603c;
+  background: #1f7a4d;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.report-panel .report-form__actions .report-form__send:hover:not(:disabled) {
+  background: #186139;
 }

@@ -54,9 +54,10 @@ complete.
 The reader also provides a **Next unsolved** action, which jumps to the next
 unmarked problem and wraps around the current booklet. **Add to my collection**
 stores selected problems in that browser's local storage; **My collection** opens
-the saved set as a private practice list. **Report problem** sends a signed-in
-text report to the server, where reports are appended to `reader-data/reports.jsonl`
-and an admin reads them in the **Reports** panel.
+the saved set as a private practice list. **Report problem** opens a form naming
+the position on screen, sends a signed-in text report to the server - Ctrl+Enter
+sends it too, Escape closes the form - and appends it to
+`reader-data/reports.jsonl`, where an admin reads it in the **Reports** panel.
 
 ## Profiles and passwords
 

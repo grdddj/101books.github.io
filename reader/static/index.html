@@ -183,16 +183,37 @@
       <p id="reports-status" class="stats-status" role="status" aria-live="polite" hidden></p>
       <ol id="reports-list" class="reports-list" aria-label="Reported problems"></ol>
     </section>
-    <section id="report-panel" class="activity-panel" role="dialog" aria-modal="true" aria-labelledby="report-panel-title" hidden>
-      <div class="activity-panel__header">
-        <h2 id="report-panel-title">Report problem</h2>
+    <section
+      id="report-panel"
+      class="report-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="report-panel-title"
+      hidden
+    >
+      <div class="report-panel__header">
+        <h2 id="report-panel-title">Report a problem</h2>
         <button id="close-report-panel" type="button">Close</button>
       </div>
-      <form id="report-form">
-        <label for="report-text">What is wrong with this problem?</label>
-        <textarea id="report-text" maxlength="2000" required></textarea>
-        <button type="submit">Send report</button>
-        <p id="report-status" role="status" aria-live="polite"></p>
+      <form id="report-form" class="report-form">
+        <p id="report-position" class="report-form__position"></p>
+        <div class="report-form__prompt">
+          <label class="report-form__label" for="report-text">What is wrong with it?</label>
+          <span id="report-remaining" class="report-form__remaining" hidden></span>
+        </div>
+        <textarea
+          id="report-text"
+          class="report-form__input"
+          rows="4"
+          maxlength="2000"
+          placeholder="Wrong solution, a move missing from the sequence, the board cut too tight&hellip;"
+          required
+        ></textarea>
+        <p id="report-status" class="report-form__status" role="status" aria-live="polite" hidden></p>
+        <div class="report-form__actions">
+          <button id="report-cancel" type="button">Cancel</button>
+          <button id="report-send" type="submit" class="report-form__send" disabled>Send report</button>
+        </div>
       </form>
     </section>
     <main id="app" class="reader">
@@ -215,7 +236,7 @@
       <p id="status-feedback" role="status" aria-live="polite"></p>
       <nav class="reader-controls" aria-label="Problem controls">
         <div class="reader-controls__actions">
-          <button id="report-problem" type="button" disabled>Report problem</button>
+          <button id="report-problem" type="button" aria-controls="report-panel" aria-expanded="false" disabled>Report problem</button>
           <button
             id="show-solution"
             type="button"

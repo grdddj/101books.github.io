@@ -38,6 +38,10 @@ const closeReportPanelButton = document.querySelector("#close-report-panel");
 const reportForm = document.querySelector("#report-form");
 const reportText = document.querySelector("#report-text");
 const reportStatus = document.querySelector("#report-status");
+const reportPosition = document.querySelector("#report-position");
+const reportRemaining = document.querySelector("#report-remaining");
+const reportSendButton = document.querySelector("#report-send");
+const reportCancelButton = document.querySelector("#report-cancel");
 const myCollectionButton = document.querySelector("#my-collection");
 const addToCollectionButton = document.querySelector("#add-to-collection");
 const statsButton = document.querySelector("#show-stats");
@@ -69,6 +73,7 @@ let isLoadingCollection = false;
 let isLoadingActivity = false;
 let isLoadingStats = false;
 let isLoadingReports = false;
+let isSendingReport = false;
 let isAdmin = false;
 let statsDays = 7;
 let statsWindowButtons = [];
@@ -81,6 +86,8 @@ let collectionPanelInvoker;
 let activityPanelInvoker;
 let statsPanelInvoker;
 let reportsPanelInvoker;
+let reportPanelInvoker;
+let reportSubmissionId = 0;
 let displayedPathname;
 let pendingHistoryPathname;
 let historyRequestId = 0;
@@ -108,6 +115,8 @@ const MAX_PROBLEM_DURATION_SECONDS = 3600;
 // whether it kept happening.
 const STATS_WINDOWS = [7, 30];
 const STATS_LISTED_COLLECTIONS = 10;
+// Only shown near the cap: a counter that is always on reads as a target.
+const REPORT_REMAINING_HINT = 200;
 // Open first, because the panel exists to be worked through; the other two
 // are how a fixed report is checked and how the whole history is read back.
 const REPORT_FILTERS = [
@@ -1061,6 +1070,23 @@ function handleKeydown(event) {
     // Everything else belongs to the text field.
     return;
   }
+  if (isReportPanelOpen()) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeReportPanel();
+      return;
+    }
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      submitReport();
+      return;
+    }
+    if (event.key === "Tab") trapReportPanelFocus(event);
+    // Everything else belongs to the textarea - the arrow keys included, which
+    // otherwise paged through problems behind the open dialog while the reader
+    // was still describing one of them.
+    return;
+  }
   if (isCollectionPanelOpen()) {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -1194,33 +1220,115 @@ function showError(error) {
   }
 }
 
-function openReportPanel() {
-  if (!reportPanel || !hasCollection() || isDialogOpen()) return;
-  reportPanel.hidden = false;
-  reportText.value = "";
-  reportStatus.textContent = "";
-  reportText.focus();
+function isReportPanelOpen() {
+  return Boolean(reportPanel && !reportPanel.hidden);
 }
 
-function closeReportPanel() {
-  if (reportPanel) reportPanel.hidden = true;
+function openReportPanel(event) {
+  if (!reportPanel || !hasCollection() || isDialogOpen()) return;
+  reportPanelInvoker = event?.currentTarget ?? document.activeElement;
+  reportSubmissionId += 1;
+  reportPanel.hidden = false;
+  reportButton?.setAttribute("aria-expanded", "true");
+  showModalBackdrop();
+  if (reportPosition) {
+    reportPosition.textContent = `${collection.title} · Problem ${currentIndex + 1}`;
+  }
+  if (reportText) reportText.value = "";
+  setReportStatus("");
+  renderReportForm();
+  reportText?.focus();
+}
+
+// The id moves on every open and close, so a reply that arrives after the
+// reader has walked away cannot reopen, re-close or overwrite anything.
+function closeReportPanel({ restoreFocus = true } = {}) {
+  if (!reportPanel) return;
+  reportSubmissionId += 1;
+  reportPanel.hidden = true;
+  reportButton?.setAttribute("aria-expanded", "false");
+  hideModalBackdrop();
+  if (!restoreFocus) return;
+  const invoker = reportPanelInvoker;
+  reportPanelInvoker = undefined;
+  invoker?.focus();
+}
+
+function getReportPanelFocusables() {
+  return [reportText, reportCancelButton, reportSendButton, closeReportPanelButton].filter(
+    (element) => element && !element.disabled,
+  );
+}
+
+function trapReportPanelFocus(event) {
+  const focusables = getReportPanelFocusables();
+  if (focusables.length === 0) return;
+  const activeIndex = focusables.indexOf(document.activeElement);
+  const nextIndex = event.shiftKey
+    ? (activeIndex <= 0 ? focusables.length : activeIndex) - 1
+    : (activeIndex + 1) % focusables.length;
+  event.preventDefault();
+  focusables[nextIndex].focus();
+}
+
+function renderReportForm() {
+  const text = reportText?.value.trim() ?? "";
+  if (reportSendButton) reportSendButton.disabled = isSendingReport || !text;
+  if (reportCancelButton) reportCancelButton.disabled = isSendingReport;
+  if (!reportRemaining || !reportText) return;
+  const remaining = reportText.maxLength - reportText.value.length;
+  reportRemaining.textContent = `${remaining} characters left`;
+  reportRemaining.hidden = remaining > REPORT_REMAINING_HINT;
+}
+
+function setReportStatus(message, tone) {
+  if (!reportStatus) return;
+  reportStatus.className = tone
+    ? `report-form__status report-form__status--${tone}`
+    : "report-form__status";
+  reportStatus.textContent = message;
+  reportStatus.hidden = !message;
 }
 
 async function submitReport(event) {
-  event.preventDefault();
-  if (!hasCollection() || !reportText.value.trim()) return;
-  reportStatus.textContent = "Sending…";
+  event?.preventDefault();
+  const text = reportText?.value.trim();
+  if (isSendingReport || !hasCollection() || !text) return;
+  const submissionId = reportSubmissionId;
+  isSendingReport = true;
+  renderReportForm();
+  setReportStatus("Sending…");
   try {
     await fetchJson("/api/reports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ problem_id: collection.problems[currentIndex].id, text: reportText.value }),
+      body: JSON.stringify({ problem_id: collection.problems[currentIndex].id, text }),
     });
-    reportStatus.textContent = "Report sent. Thank you.";
-    reportText.value = "";
   } catch (error) {
-    reportStatus.textContent = error instanceof Error ? error.message : String(error);
+    isSendingReport = false;
+    if (submissionId !== reportSubmissionId) return;
+    // An expired session is not something to answer inside this form: the
+    // profile panel has to take over, or the reader retypes the report to be
+    // refused again.
+    if (error?.name === "SessionExpiredError") {
+      closeReportPanel({ restoreFocus: false });
+      showError(error);
+      return;
+    }
+    renderReportForm();
+    setReportStatus(error instanceof Error ? error.message : String(error), "error");
+    return;
   }
+  isSendingReport = false;
+  if (submissionId !== reportSubmissionId) return;
+  if (reportText) reportText.value = "";
+  renderReportForm();
+  setReportStatus("Report sent. Thank you.", "sent");
+  // Closed for them: the report is filed, and leaving an empty form on screen
+  // only asks the reader to dismiss something they are already done with.
+  window.setTimeout(() => {
+    if (submissionId === reportSubmissionId) closeReportPanel();
+  }, 1400);
 }
 
 function isCollectionPanelOpen() {
@@ -1238,7 +1346,7 @@ function isDialogOpen() {
     isStatsPanelOpen() ||
     isReportsPanelOpen() ||
     isProfilePanelOpen() ||
-    Boolean(reportPanel && !reportPanel.hidden)
+    isReportPanelOpen()
   );
 }
 
@@ -1928,7 +2036,7 @@ function reportMeta(report) {
   meta.textContent = [
     report.user,
     formatActivityTimestamp(report.timestamp),
-    reportPosition(report),
+    reportedPosition(report),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1978,7 +2086,7 @@ function reportButtonFor(label, handleClick) {
 
 // A problem the catalog no longer carries is still listed - the text is worth
 // reading - but there is nothing to open, so the button is left off.
-function reportPosition(report) {
+function reportedPosition(report) {
   if (!report.collection_slug) return report.problem_id;
   return `${report.collection_title} · Problem ${report.problem_number}`;
 }
@@ -2231,8 +2339,10 @@ closeCollectionPanelButton?.addEventListener("click", closeCollectionPanel);
 activityButton?.addEventListener("click", openActivityPanel);
 closeActivityPanelButton?.addEventListener("click", closeActivityPanel);
 reportButton?.addEventListener("click", openReportPanel);
-closeReportPanelButton?.addEventListener("click", closeReportPanel);
+closeReportPanelButton?.addEventListener("click", () => closeReportPanel());
+reportCancelButton?.addEventListener("click", () => closeReportPanel());
 reportForm?.addEventListener("submit", submitReport);
+reportText?.addEventListener("input", renderReportForm);
 myCollectionButton?.addEventListener("click", openMyCollection);
 addToCollectionButton?.addEventListener("click", addCurrentToMyCollection);
 statsButton?.addEventListener("click", openStatsPanel);

@@ -27,13 +27,16 @@ from reader.auth import AuthError, AuthStore
 from reader.metrics import EventLog
 
 if TYPE_CHECKING:
-    from reader.server import Collection, ProgressStore
+    from reader.server import Collection, ProgressStore, ReportStore
 
 # `/collections/<slug>` and `/collections/<slug>/<problem-number>` are client
 # routes: the server has no opinion on them beyond serving the shell.
 COLLECTION_ROUTE = re.compile(r"(?:[^/]+(?:/\d+)?)?")
 DEFAULT_ACTIVITY_LIMIT = 50
 DEFAULT_STATS_DAYS = 7
+# The panel is a reading list, not an archive: a flood of reports must not turn
+# one admin request into a megabyte of JSON.
+MAX_LISTED_REPORTS = 200
 MAX_STATS_DAYS = 365
 
 logger = logging.getLogger(__name__)
@@ -72,6 +75,11 @@ class ProgressRequest(ReaderRequest):
 class ReportRequest(ReaderRequest):
     problem_id: str
     text: str
+
+
+class ReportResolutionRequest(ReaderRequest):
+    report_id: str
+    resolved: bool
 
 
 def validation_message(exception: ValidationError) -> str:
@@ -129,7 +137,7 @@ def create_app(
     collections: "list[Collection]",
     activity_context: dict[str, tuple[str, str, int]],
     progress_store: "ProgressStore",
-    report_store: object,
+    report_store: "ReportStore",
     auth_store: AuthStore,
     admin_store: AdminStore,
     usage_report: Callable[[int], dict[str, object]],
@@ -379,6 +387,79 @@ def create_app(
             return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Report storage is unavailable")
         record(request, "problem.reported", user=user, problem_id=body.problem_id)
         return json_response(HTTPStatus.CREATED, {"reported": True}, cache_control="no-store")
+
+    def admin_caller(request: Request, refusal_event: str) -> "str | JSONResponse":
+        """The admin behind the request, or the reply that turns them away."""
+        user = authenticated_user(request)
+        if user is None:
+            record(request, "session.unauthenticated", route="/api/reports")
+            return error(HTTPStatus.UNAUTHORIZED, "Sign in required")
+        if not is_admin(user):
+            record(request, refusal_event, user=user)
+            return error(HTTPStatus.FORBIDDEN, "Not permitted")
+        return user
+
+    def described_report(entry: dict[str, object]) -> dict[str, object]:
+        """A report with its position named, so the panel can link to the board.
+
+        A problem the catalog no longer carries keeps its id and simply gets no
+        link - what the reader wrote is still worth reading.
+        """
+        context = activity_context.get(str(entry["problem_id"]))
+        if context is None:
+            return dict(entry)
+        slug, title, number = context
+        return {
+            **entry,
+            "collection_slug": slug,
+            "collection_title": title,
+            "problem_number": number,
+        }
+
+    @readable(route("/api/reports"))
+    def _list_reports(request: Request) -> Response:
+        caller = admin_caller(request, "reports.refused")
+        if isinstance(caller, Response):
+            return caller
+        try:
+            entries = report_store.entries()
+        except OSError:
+            return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Report storage is unavailable")
+        reports = [described_report(entry) for entry in entries[:MAX_LISTED_REPORTS]]
+        record(request, "reports.viewed", user=caller, count=len(reports))
+        return json_response(HTTPStatus.OK, {"reports": reports}, cache_control="no-store")
+
+    @app.put(route("/api/reports"))
+    async def _resolve_report(request: Request) -> Response:
+        try:
+            body = ReportResolutionRequest.model_validate(await read_json_body(request))
+        except OverflowError:
+            return error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Request body is too large")
+        except ValidationError as failure:
+            return error(HTTPStatus.BAD_REQUEST, validation_message(failure))
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as failure:
+            return error(HTTPStatus.BAD_REQUEST, str(failure))
+        caller = admin_caller(request, "reports.refused")
+        if isinstance(caller, Response):
+            return caller
+        try:
+            known = report_store.set_resolved(body.report_id, body.resolved, by=caller)
+        except OSError:
+            return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Report storage is unavailable")
+        if not known:
+            return error(HTTPStatus.NOT_FOUND, "Unknown report")
+        record(
+            request,
+            "report.resolved",
+            user=caller,
+            report_id=body.report_id,
+            resolved=body.resolved,
+        )
+        return json_response(
+            HTTPStatus.OK,
+            {"report_id": body.report_id, "resolved": body.resolved},
+            cache_control="no-store",
+        )
 
     @readable(route("/api/activity"))
     def _activity(request: Request) -> Response:

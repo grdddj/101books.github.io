@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 from reader.admins import AdminStore
 from reader.server import (
     ProgressStore,
+    ReportStore,
     StorageCorruptionError,
     cli,
     collection_problem_id,
@@ -466,6 +467,84 @@ class ProgressStoreTests(unittest.TestCase):
         store.set_status("Ada", self.problem_id, "solved")
 
         self.assertEqual(synced_directories, [self.root, path, path / "users"])
+
+
+class ReportStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.root = Path(self.temporary_directory.name)
+        self.store = ReportStore(self.root)
+
+    def test_reports_come_back_newest_first_with_an_identity(self) -> None:
+        self.store.record("Ada", "book:1/2@1", "Wrong solution")
+        self.store.record("Grace", "book:1/3@1", "Ko")
+
+        entries = self.store.entries()
+
+        self.assertEqual([entry["text"] for entry in entries], ["Ko", "Wrong solution"])
+        self.assertEqual(len({entry["id"] for entry in entries}), 2)
+        self.assertEqual([entry["resolved"] for entry in entries], [False, False])
+
+    def test_an_identity_survives_a_file_written_before_resolving_existed(self) -> None:
+        legacy = {
+            "user": "Magic",
+            "problem_id": "book:1/2@1",
+            "text": "Vhozeni",
+            "timestamp": "2026-09-08T21:40:39.607203+00:00",
+        }
+        self.store.path.parent.mkdir(parents=True, exist_ok=True)
+        self.store.path.write_text(json.dumps(legacy) + "\n", encoding="utf-8")
+
+        (entry,) = self.store.entries()
+        self.assertTrue(self.store.set_resolved(str(entry["id"]), True, by="jirka"))
+
+        (resolved,) = self.store.entries()
+        self.assertEqual(resolved["id"], entry["id"])
+        self.assertIs(resolved["resolved"], True)
+
+    def test_resolving_records_who_did_it_and_can_be_undone(self) -> None:
+        self.store.record("Ada", "book:1/2@1", "Wrong solution")
+        (entry,) = self.store.entries()
+
+        self.store.set_resolved(str(entry["id"]), True, by="jirka")
+        (resolved,) = self.store.entries()
+
+        self.assertIs(resolved["resolved"], True)
+        self.assertEqual(resolved["resolved_by"], "jirka")
+        self.assertTrue(resolved["resolved_at"])
+
+        self.store.set_resolved(str(entry["id"]), False, by="jirka")
+        (reopened,) = self.store.entries()
+
+        self.assertIs(reopened["resolved"], False)
+        self.assertNotIn("resolved_by", reopened)
+
+    def test_resolving_leaves_the_report_log_untouched(self) -> None:
+        self.store.record("Ada", "book:1/2@1", "Wrong solution")
+        before = self.store.path.read_text(encoding="utf-8")
+        (entry,) = self.store.entries()
+
+        self.store.set_resolved(str(entry["id"]), True, by="jirka")
+
+        self.assertEqual(self.store.path.read_text(encoding="utf-8"), before)
+
+    def test_an_unknown_identity_is_refused_rather_than_stored(self) -> None:
+        self.store.record("Ada", "book:1/2@1", "Wrong solution")
+
+        self.assertFalse(self.store.set_resolved("nosuchreport", True, by="jirka"))
+        self.assertFalse(self.store.resolutions_path.exists())
+
+    def test_a_damaged_line_does_not_cost_the_rest_of_the_file(self) -> None:
+        self.store.record("Ada", "book:1/2@1", "Wrong solution")
+        with self.store.path.open("a", encoding="utf-8") as output:
+            output.write("{not json\n")
+        self.store.record("Grace", "book:1/3@1", "Ko")
+
+        self.assertEqual([entry["user"] for entry in self.store.entries()], ["Grace", "Ada"])
+
+    def test_no_reports_yet_is_an_empty_list_not_a_failure(self) -> None:
+        self.assertEqual(self.store.entries(), [])
 
 
 class HttpApiTests(unittest.TestCase):
@@ -1047,6 +1126,129 @@ class HttpApiTests(unittest.TestCase):
 
         self.assertIn(("stats.refused", "Ada", None), events)
         self.assertIn(("stats.viewed", "Ada", 30), events)
+
+    PROBLEM_ID = "200-basic-go-problems:24176/174140@1"
+
+    def post_report(self, text: str) -> dict[str, object]:
+        status, response = self.request_json(
+            "/api/reports",
+            method="POST",
+            data=json.dumps({"problem_id": self.PROBLEM_ID, "text": text}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 201, response)
+        return response
+
+    def test_the_report_list_answers_only_an_admin(self) -> None:
+        status, response = self.request_json("/api/reports")
+        self.assertEqual(status, 403, response)
+        self.assertEqual(response["error"], "Not permitted")
+
+        self.grant_admin("Ada")
+
+        status, response = self.request_json("/api/reports")
+        self.assertEqual(status, 200, response)
+
+    def test_the_report_list_refuses_a_caller_with_no_session(self) -> None:
+        self.grant_admin("Ada")
+
+        status, _ = self.request_json("/api/reports", authenticated=False)
+
+        self.assertEqual(status, 401)
+
+    def test_a_report_is_listed_with_the_position_it_was_filed_against(self) -> None:
+        self.grant_admin("Ada")
+        self.post_report("The solution walks into a ko")
+
+        (report,) = self.get_json("/api/reports")["reports"]
+
+        self.assertEqual(report["user"], "Ada")
+        self.assertEqual(report["text"], "The solution walks into a ko")
+        self.assertEqual(report["problem_id"], self.PROBLEM_ID)
+        self.assertEqual(report["collection_slug"], "200-basic-go-problems")
+        self.assertEqual(report["collection_title"], "200 Basic Go Problems")
+        self.assertEqual(report["problem_number"], 1)
+        self.assertIs(report["resolved"], False)
+        self.assertTrue(report["timestamp"])
+
+    def test_reports_are_listed_newest_first(self) -> None:
+        self.grant_admin("Ada")
+        self.post_report("first")
+        self.post_report("second")
+
+        reports = self.get_json("/api/reports")["reports"]
+
+        self.assertEqual([report["text"] for report in reports], ["second", "first"])
+
+    def test_a_report_can_be_resolved_and_reopened(self) -> None:
+        self.grant_admin("Ada")
+        self.post_report("Wrong solution")
+        (report,) = self.get_json("/api/reports")["reports"]
+
+        self.put_json("/api/reports", {"report_id": report["id"], "resolved": True})
+        (resolved,) = self.get_json("/api/reports")["reports"]
+
+        self.assertIs(resolved["resolved"], True)
+        self.assertEqual(resolved["resolved_by"], "Ada")
+
+        self.put_json("/api/reports", {"report_id": report["id"], "resolved": False})
+        (reopened,) = self.get_json("/api/reports")["reports"]
+
+        self.assertIs(reopened["resolved"], False)
+
+    def test_resolving_a_report_answers_only_an_admin(self) -> None:
+        self.grant_admin("Ada")
+        self.post_report("Wrong solution")
+        (report,) = self.get_json("/api/reports")["reports"]
+        AdminStore(self.root / "reader-data").revoke("Ada")
+
+        status, response = self.request_json(
+            "/api/reports",
+            method="PUT",
+            data=json.dumps({"report_id": report["id"], "resolved": True}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+
+        self.assertEqual(status, 403, response)
+
+    def test_resolving_an_unknown_report_is_a_not_found(self) -> None:
+        self.grant_admin("Ada")
+
+        status, response = self.request_json(
+            "/api/reports",
+            method="PUT",
+            data=json.dumps({"report_id": "nosuchreport", "resolved": True}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+
+        self.assertEqual(status, 404, response)
+        self.assertIn("error", response)
+
+    def test_resolving_rejects_a_body_that_does_not_say_what_it_means(self) -> None:
+        self.grant_admin("Ada")
+        for payload in ({"report_id": 1, "resolved": True}, {"report_id": "a", "resolved": "yes"}):
+            with self.subTest(payload=payload):
+                status, response = self.request_json(
+                    "/api/reports",
+                    method="PUT",
+                    data=json.dumps(payload).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+
+                self.assertEqual(status, 400, response)
+
+    def test_reading_and_resolving_reports_is_recorded(self) -> None:
+        self.request_json("/api/reports")
+        self.grant_admin("Ada")
+        self.post_report("Wrong solution")
+        (report,) = self.get_json("/api/reports")["reports"]
+        self.put_json("/api/reports", {"report_id": report["id"], "resolved": True})
+
+        events = [(entry["event"], entry.get("user")) for entry in self.recorded_events()]
+
+        self.assertIn(("reports.refused", "Ada"), events)
+        self.assertIn(("reports.viewed", "Ada"), events)
+        self.assertIn(("report.resolved", "Ada"), events)
 
     def test_the_session_endpoint_names_the_caller_and_their_role(self) -> None:
         status, response = self.request_json("/api/session")

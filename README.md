@@ -55,7 +55,8 @@ The reader also provides a **Next unsolved** action, which jumps to the next
 unmarked problem and wraps around the current booklet. **Add to my collection**
 stores selected problems in that browser's local storage; **My collection** opens
 the saved set as a private practice list. **Report problem** sends a signed-in
-text report to the server, where reports are appended to `reader-data/reports.jsonl`.
+text report to the server, where reports are appended to `reader-data/reports.jsonl`
+and an admin reads them in the **Reports** panel.
 
 ## Profiles and passwords
 
@@ -103,7 +104,7 @@ case-insensitive grant would hand one person's role to whoever registers the
 other spelling. Granting a name no profile holds is allowed - it may be created
 later - but the command says so, because it is usually a typo.
 
-The panel reports the last 7 or 30 days: who was active with how much time and
+The usage panel reports the last 7 or 30 days: who was active with how much time and
 their median, a per-day bar chart naming who was solving, the collections worked
 on, a time-of-day histogram and all-time totals. It deliberately shows **no
 sessions and no addresses** - sign-ins and refused logins stay in the terminal
@@ -111,6 +112,15 @@ report, which is read by somebody who can already read the files. The role is
 asked of the server on every load rather than remembered in the browser, so a
 revoked grant takes the button away at the next reload and a stored flag can
 never leave a button that only answers 403.
+
+The **Reports** panel, admin-only in the same way, lists what readers sent
+through **Report problem**: who wrote it, when, which booklet and problem number
+it was filed against, and the text. **Open problem** loads that exact position so
+the diagram can be checked, and **Resolve** marks a report handled once the bug
+is fixed - the filter starts on **Open** and the other two buttons show the
+resolved ones and the whole history. Resolving never rewrites
+`reader-data/reports.jsonl`; what a reader wrote stays the record, and
+`reader-data/reports-resolved.json` only says which entries have been dealt with.
 
 ## Logs
 
@@ -210,6 +220,11 @@ that matters.
 `GET /api/stats?days=<count>` returns that usage report as JSON for an admin,
 and 403 for anybody else; `GET /api/session` answers who the caller is and
 whether they hold the role. Both need a token, like every other private route.
+
+`GET /api/reports` returns the reports, newest first, for an admin only, each
+carrying the booklet and problem number its position sits at; `PUT /api/reports`
+takes `{"report_id": ..., "resolved": true|false}` and answers 404 for an id no
+report has. `POST /api/reports` is the one any signed-in reader may call.
 
 `GET /api/activity?limit=<count>` returns newest-first activity with
 collection titles, problem numbers and, where recorded, how long the problem was

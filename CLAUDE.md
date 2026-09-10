@@ -214,7 +214,7 @@ Cache); there is no API token on this machine.
   cells and slides every stone off its line - that was a real bug on square
   crops. `--board-available-height` is a hand-tuned guess at the chrome around
   the board; re-measure it if the header or controls change height.
-- **The usage panel is the only admin-only surface, and it shows usage only.**
+- **There are two admin-only surfaces, and the usage one shows usage only.**
   `reader/admins.py` holds one list, `reader-data/admins.json`, written by
   `reader.admin grant-admin|revoke-admin` and read on **every request** so a
   grant needs no restart. Matching is exact and case-sensitive on purpose:
@@ -227,6 +227,17 @@ Cache); there is no API token on this machine.
   from somebody just granted it or leaves a button that only ever 403s.
   `build_report` re-reads the data directory per call; that is what keeps it
   correct while the service writes to the same files.
+- **A report's identity is derived, not stored.** `reader-data/reports.jsonl`
+  is append-only and predates the admin panel, so `ReportStore.report_id`
+  hashes an entry's timestamp, profile and problem id rather than adding a
+  field the older lines do not carry. Resolving writes only
+  `reader-data/reports-resolved.json`: rewriting the log to flip a flag would
+  put what a reader actually wrote at risk for nothing. If you ever change what
+  goes into that hash, every existing resolution silently detaches from its
+  report - the entries reappear as open.
+  `GET /api/reports` names the booklet and problem number for each report so the
+  panel can open the position; a problem the catalog no longer carries keeps its
+  id, is still listed, and simply gets no **Open problem** button.
 - **Profiles are password-protected.** `reader/auth.py` holds scrypt hashing
   (random per-profile salt, never derived from the name) and HMAC-signed session
   tokens. Identity comes from the token, so API routes take no `user`

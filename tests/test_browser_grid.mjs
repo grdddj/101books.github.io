@@ -28,7 +28,7 @@ globalThis.readerTestApi = { renderBoard };`,
   );
   return `<!doctype html>
 <style>${appCss}</style>
-<main id="app"><div id="board" class="goban"></div><span id="collection-title"></span><span id="progress-summary"></span><span id="problem-ordinal"></span><span id="status-feedback"></span><button id="previous"></button><button id="solved"></button><button id="revisit"></button><button id="next"></button></main><pre id="browser-grid-result"></pre>
+<main id="app"><div id="board" class="goban"></div><span id="collection-title"></span><span id="progress-summary"></span><span id="problem-ordinal"></span><span id="status-feedback"></span><button id="previous"></button><button id="solved"></button><button id="revisit"></button><button id="next-unsolved"></button><button id="next"></button></main><pre id="browser-grid-result"></pre>
 <script>window.addEventListener("error", (event) => { document.querySelector("#browser-grid-result").textContent = JSON.stringify({ error: event.message }); }); window.prompt = () => "Ada"; window.fetch = () => Promise.reject(new Error("not used"));</script>
 <script>${sourceWithoutStartup}</script>
 <script>

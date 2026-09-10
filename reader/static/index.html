@@ -60,6 +60,16 @@
         >
           Usage
         </button>
+        <button
+          id="show-reports"
+          type="button"
+          aria-controls="reports-panel"
+          aria-expanded="false"
+          disabled
+          hidden
+        >
+          Reports
+        </button>
       </div>
     </header>
     <div id="modal-backdrop" class="modal-backdrop" aria-hidden="true" hidden></div>
@@ -156,6 +166,22 @@
       <div id="stats-windows" class="stats-windows" role="group" aria-label="Reporting window"></div>
       <p id="stats-status" class="stats-status" role="status" aria-live="polite" hidden></p>
       <div id="stats-content" class="stats-content"></div>
+    </section>
+    <section
+      id="reports-panel"
+      class="stats-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reports-panel-title"
+      hidden
+    >
+      <div class="stats-panel__header">
+        <h2 id="reports-panel-title">Problem reports</h2>
+        <button id="close-reports-panel" type="button">Close</button>
+      </div>
+      <div id="reports-filters" class="stats-windows" role="group" aria-label="Which reports to show"></div>
+      <p id="reports-status" class="stats-status" role="status" aria-live="polite" hidden></p>
+      <ol id="reports-list" class="reports-list" aria-label="Reported problems"></ol>
     </section>
     <section id="report-panel" class="activity-panel" role="dialog" aria-modal="true" aria-labelledby="report-panel-title" hidden>
       <div class="activity-panel__header">

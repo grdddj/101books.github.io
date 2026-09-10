@@ -46,6 +46,12 @@ const closeStatsPanelButton = document.querySelector("#close-stats-panel");
 const statsWindows = document.querySelector("#stats-windows");
 const statsStatus = document.querySelector("#stats-status");
 const statsContent = document.querySelector("#stats-content");
+const reportsButton = document.querySelector("#show-reports");
+const reportsPanel = document.querySelector("#reports-panel");
+const closeReportsPanelButton = document.querySelector("#close-reports-panel");
+const reportsFilters = document.querySelector("#reports-filters");
+const reportsStatus = document.querySelector("#reports-status");
+const reportsList = document.querySelector("#reports-list");
 const modalBackdrop = document.querySelector("#modal-backdrop");
 const basePath = window.READER_BASE_PATH || "";
 
@@ -62,14 +68,19 @@ let isSaving = false;
 let isLoadingCollection = false;
 let isLoadingActivity = false;
 let isLoadingStats = false;
+let isLoadingReports = false;
 let isAdmin = false;
 let statsDays = 7;
 let statsWindowButtons = [];
+let reportsFilter = "open";
+let reportsFilterButtons = [];
+let loadedReports = [];
 let collectionButtons = [];
 let categoryButtons = [];
 let collectionPanelInvoker;
 let activityPanelInvoker;
 let statsPanelInvoker;
+let reportsPanelInvoker;
 let displayedPathname;
 let pendingHistoryPathname;
 let historyRequestId = 0;
@@ -97,6 +108,13 @@ const MAX_PROBLEM_DURATION_SECONDS = 3600;
 // whether it kept happening.
 const STATS_WINDOWS = [7, 30];
 const STATS_LISTED_COLLECTIONS = 10;
+// Open first, because the panel exists to be worked through; the other two
+// are how a fixed report is checked and how the whole history is read back.
+const REPORT_FILTERS = [
+  { key: "open", label: "Open" },
+  { key: "resolved", label: "Resolved" },
+  { key: "all", label: "All" },
+];
 
 // An empty selection means every type rather than none: the panel opens showing
 // the whole shelf, and clearing the filter has to get back to exactly that.
@@ -1073,6 +1091,21 @@ function handleKeydown(event) {
     }
     return;
   }
+  if (isReportsPanelOpen()) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeReportsPanel();
+      return;
+    }
+    if (event.key === "Tab") {
+      trapReportsPanelFocus(event);
+      return;
+    }
+    if (["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(event.key)) {
+      event.preventDefault();
+    }
+    return;
+  }
   if (isActivityPanelOpen()) {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -1134,6 +1167,7 @@ function setCollectionControlsDisabled(disabled) {
   if (changeCollectionButton) changeCollectionButton.disabled = disabled;
   if (activityButton) activityButton.disabled = disabled;
   if (statsButton) statsButton.disabled = disabled;
+  if (reportsButton) reportsButton.disabled = disabled;
   if (reportButton) reportButton.disabled = disabled;
   if (myCollectionButton) myCollectionButton.disabled = disabled;
   if (addToCollectionButton) addToCollectionButton.disabled = disabled;
@@ -1202,6 +1236,7 @@ function isDialogOpen() {
     isCollectionPanelOpen() ||
     isActivityPanelOpen() ||
     isStatsPanelOpen() ||
+    isReportsPanelOpen() ||
     isProfilePanelOpen() ||
     Boolean(reportPanel && !reportPanel.hidden)
   );
@@ -1421,9 +1456,12 @@ async function openActivityPanel(event) {
 // that answers nothing but 403.
 function applyRole(admin) {
   isAdmin = Boolean(admin);
-  if (!statsButton) return;
-  statsButton.hidden = !isAdmin;
-  if (!isAdmin && isStatsPanelOpen()) closeStatsPanel({ restoreFocus: false });
+  for (const button of [statsButton, reportsButton]) {
+    if (button) button.hidden = !isAdmin;
+  }
+  if (isAdmin) return;
+  if (isStatsPanelOpen()) closeStatsPanel({ restoreFocus: false });
+  if (isReportsPanelOpen()) closeReportsPanel({ restoreFocus: false });
 }
 
 async function refreshRole() {
@@ -1733,6 +1771,224 @@ function countOf(count, noun) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+// -- report panel (admins only) -------------------------------------------
+
+// Reports are read from the server on every open rather than kept around: the
+// panel exists to be worked through, and a stale list would offer to resolve
+// something another admin already closed.
+function isReportsPanelOpen() {
+  return Boolean(reportsPanel && !reportsPanel.hidden);
+}
+
+function getReportsPanelFocusables() {
+  const entryButtons = reportsList ? Array.from(reportsList.querySelectorAll("button")) : [];
+  return [
+    closeReportsPanelButton,
+    ...reportsFilterButtons.map(({ button }) => button),
+    ...entryButtons,
+  ].filter((button) => button && !button.disabled);
+}
+
+function focusReportsPanel() {
+  closeReportsPanelButton?.focus();
+}
+
+function restoreReportsPanelFocus() {
+  const invoker = reportsPanelInvoker;
+  reportsPanelInvoker = undefined;
+  invoker?.focus();
+}
+
+function trapReportsPanelFocus(event) {
+  const focusables = getReportsPanelFocusables();
+  if (focusables.length === 0) return;
+  const activeIndex = focusables.indexOf(document.activeElement);
+  const nextIndex = event.shiftKey
+    ? (activeIndex <= 0 ? focusables.length : activeIndex) - 1
+    : (activeIndex + 1) % focusables.length;
+  event.preventDefault();
+  focusables[nextIndex].focus();
+}
+
+function closeReportsPanel({ restoreFocus = true } = {}) {
+  if (!reportsPanel) return;
+  reportsPanel.hidden = true;
+  reportsButton?.setAttribute("aria-expanded", "false");
+  hideModalBackdrop();
+  if (restoreFocus) restoreReportsPanelFocus();
+}
+
+async function openReportsPanel(event) {
+  if (!isAdmin || isSaving || isLoadingCollection || isLoadingReports || isDialogOpen()) return;
+  if (!reportsPanel) return;
+  reportsPanelInvoker = event?.currentTarget ?? document.activeElement;
+  reportsPanel.hidden = false;
+  reportsButton?.setAttribute("aria-expanded", "true");
+  showModalBackdrop();
+  renderReportsFilters();
+  focusReportsPanel();
+  await loadReports();
+}
+
+async function loadReports() {
+  if (isLoadingReports) return;
+  isLoadingReports = true;
+  renderReportsFilters();
+  reportsList?.replaceChildren();
+  setReportsStatus("Loading reports…");
+  let failure;
+  try {
+    loadedReports = (await fetchJson("/api/reports")).reports;
+  } catch (error) {
+    loadedReports = [];
+    failure = error;
+  }
+  isLoadingReports = false;
+  renderReportsFilters();
+  renderReports(failure ? { status: "Reports could not be loaded." } : undefined);
+  if (failure) showError(failure);
+}
+
+async function setReportResolved(report, resolved) {
+  if (isLoadingReports) return;
+  isLoadingReports = true;
+  renderReportsFilters();
+  renderReports({ status: resolved ? "Resolving…" : "Reopening…" });
+  let failure;
+  try {
+    await fetchJson("/api/reports", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ report_id: report.id, resolved }),
+    });
+    // Re-read rather than patched in place: the resolution carries a name and a
+    // time the server owns, and another admin may have moved something else.
+    loadedReports = (await fetchJson("/api/reports")).reports;
+  } catch (error) {
+    failure = error;
+  }
+  isLoadingReports = false;
+  renderReportsFilters();
+  renderReports(failure ? { status: "That report could not be updated." } : undefined);
+  if (failure) showError(failure);
+}
+
+function renderReportsFilters() {
+  if (!reportsFilters) return;
+  reportsFilterButtons = REPORT_FILTERS.map(({ key, label }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = key === reportsFilter ? "stats-window is-active" : "stats-window";
+    button.textContent = key === "open" && loadedReports.length > 0
+      ? `${label} (${loadedReports.filter((report) => !report.resolved).length})`
+      : label;
+    button.setAttribute("aria-pressed", key === reportsFilter ? "true" : "false");
+    button.disabled = isLoadingReports;
+    button.addEventListener("click", () => {
+      reportsFilter = key;
+      renderReportsFilters();
+      renderReports();
+    });
+    return { key, button };
+  });
+  reportsFilters.replaceChildren(...reportsFilterButtons.map(({ button }) => button));
+}
+
+function renderReports({ status } = {}) {
+  if (!reportsList) return;
+  const shown = loadedReports.filter(matchesReportFilter);
+  reportsList.replaceChildren(...shown.map(reportEntry));
+  setReportsStatus(status ?? (shown.length === 0 ? emptyReportsMessage() : ""));
+}
+
+function matchesReportFilter(report) {
+  if (reportsFilter === "open") return !report.resolved;
+  if (reportsFilter === "resolved") return Boolean(report.resolved);
+  return true;
+}
+
+function emptyReportsMessage() {
+  if (loadedReports.length === 0) return "Nothing has been reported yet.";
+  if (reportsFilter === "open") return "No open reports.";
+  return "No reports match that filter.";
+}
+
+function reportEntry(report) {
+  const item = document.createElement("li");
+  item.className = report.resolved ? "report-entry report-entry--resolved" : "report-entry";
+  item.append(reportMeta(report), reportTextLine(report));
+  if (report.resolved) item.append(reportResolution(report));
+  item.append(reportActions(report));
+  return item;
+}
+
+function reportMeta(report) {
+  const meta = document.createElement("p");
+  meta.className = "report-entry__meta";
+  meta.textContent = [
+    report.user,
+    formatActivityTimestamp(report.timestamp),
+    reportPosition(report),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return meta;
+}
+
+function reportTextLine(report) {
+  const text = document.createElement("p");
+  text.className = "report-entry__text";
+  text.textContent = report.text;
+  return text;
+}
+
+function reportResolution(report) {
+  const resolution = document.createElement("p");
+  resolution.className = "report-entry__resolution";
+  resolution.textContent = `Resolved by ${report.resolved_by} · ${formatActivityTimestamp(report.resolved_at)}`;
+  return resolution;
+}
+
+function reportActions(report) {
+  const actions = document.createElement("div");
+  actions.className = "report-entry__actions";
+  if (report.collection_slug) {
+    actions.append(
+      reportButtonFor("Open problem", () =>
+        openReportedProblem(report.collection_slug, report.problem_number),
+      ),
+    );
+  }
+  actions.append(
+    reportButtonFor(report.resolved ? "Reopen" : "Resolve", () =>
+      setReportResolved(report, !report.resolved),
+    ),
+  );
+  return actions;
+}
+
+function reportButtonFor(label, handleClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.disabled = isLoadingReports;
+  button.addEventListener("click", handleClick);
+  return button;
+}
+
+// A problem the catalog no longer carries is still listed - the text is worth
+// reading - but there is nothing to open, so the button is left off.
+function reportPosition(report) {
+  if (!report.collection_slug) return report.problem_id;
+  return `${report.collection_title} · Problem ${report.problem_number}`;
+}
+
+function setReportsStatus(message) {
+  if (!reportsStatus) return;
+  reportsStatus.textContent = message;
+  reportsStatus.hidden = !message;
+}
+
 async function loadActiveCollection(
   slug,
   historyMode = "none",
@@ -1780,8 +2036,29 @@ function restoreControlsAfterCollectionOperation() {
 
 async function selectCollection(slug) {
   if (isSaving || isLoadingCollection) return;
-  const startingHistoryRequestId = historyRequestId;
   closeCollectionPanel({ restoreFocus: false });
+  await openCollection(slug, {
+    announce: () => `Selected ${collection.title}.`,
+    onSettled: () => {
+      if (hasCollection()) restoreCollectionPanelFocus();
+    },
+  });
+}
+
+// The report panel names a problem, not just a booklet, so this is the one
+// entry point that jumps straight at a number.
+async function openReportedProblem(slug, number) {
+  if (isSaving || isLoadingCollection) return;
+  closeReportsPanel({ restoreFocus: false });
+  await openCollection(slug, {
+    number,
+    announce: () => `Opened ${collection.title}, problem ${number}.`,
+  });
+}
+
+async function openCollection(slug, { number, announce, onSettled } = {}) {
+  if (isSaving || isLoadingCollection) return;
+  const startingHistoryRequestId = historyRequestId;
   isLoadingCollection = true;
   setControlsDisabled(true);
   try {
@@ -1789,16 +2066,17 @@ async function selectCollection(slug) {
       slug,
       "push",
       () => startingHistoryRequestId === historyRequestId,
+      number,
     );
     if (!loaded) return;
     localStorage.setItem(COLLECTION_STORAGE_KEY, slug);
-    statusFeedback.textContent = `Selected ${collection.title}.`;
+    statusFeedback.textContent = announce();
   } catch (error) {
     if (startingHistoryRequestId === historyRequestId) showError(error);
   } finally {
     isLoadingCollection = false;
     restoreControlsAfterCollectionOperation();
-    if (hasCollection()) restoreCollectionPanelFocus();
+    onSettled?.();
     startHistoryReconciliation();
   }
 }
@@ -1959,6 +2237,8 @@ myCollectionButton?.addEventListener("click", openMyCollection);
 addToCollectionButton?.addEventListener("click", addCurrentToMyCollection);
 statsButton?.addEventListener("click", openStatsPanel);
 closeStatsPanelButton?.addEventListener("click", () => closeStatsPanel());
+reportsButton?.addEventListener("click", openReportsPanel);
+closeReportsPanelButton?.addEventListener("click", () => closeReportsPanel());
 window.addEventListener("popstate", loadCollectionFromHistory);
 document.addEventListener("keydown", handleKeydown);
 document.addEventListener("wheel", handleWheel, { passive: true });

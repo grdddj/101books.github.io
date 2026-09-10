@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 import re
 import socket
@@ -27,6 +28,8 @@ MAX_PROGRESS_REQUEST_BODY_BYTES = 16 * 1024
 # so anything beyond an hour is rejected rather than recorded.
 MAX_PROBLEM_DURATION_SECONDS = 3600
 BASE_PATH_PATTERN = re.compile(r"(?:/[A-Za-z0-9._~-]+)+")
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -68,10 +71,19 @@ class StorageCorruptionError(Exception):
 
 
 class ReportStore:
-    """Append-only problem reports kept separate from progress documents."""
+    """Append-only problem reports kept separate from progress documents.
+
+    Resolving one never rewrites `reports.jsonl`: what a reader said is the
+    record, and `reports-resolved.json` only says which of those entries have
+    been dealt with. That is also why a report's identity is derived from its
+    own fields rather than stored alongside them - the entries written before
+    this existed have to be resolvable too, and a migration of an append-only
+    log is a worse trade than a hash.
+    """
 
     def __init__(self, data_directory: Path) -> None:
         self.path = data_directory / "reports.jsonl"
+        self.resolutions_path = data_directory / "reports-resolved.json"
         self._lock = threading.Lock()
 
     def record(self, user: str, problem_id: str, text: str) -> None:
@@ -87,6 +99,85 @@ class ReportStore:
             output.write("\n")
             output.flush()
             os.fsync(output.fileno())
+
+    def entries(self) -> list[dict[str, object]]:
+        """Every report, newest first, each carrying its resolution."""
+        with self._lock:
+            reports = self._read_reports()
+            resolutions = self._read_resolutions()
+        reports.reverse()
+        for report in reports:
+            resolution = resolutions.get(str(report["id"]))
+            report["resolved"] = resolution is not None
+            if resolution is not None:
+                report["resolved_by"] = resolution.get("by", "")
+                report["resolved_at"] = resolution.get("at", "")
+        return reports
+
+    def set_resolved(self, report_id: str, resolved: bool, by: str) -> bool:
+        """Mark one report handled, or put it back. False if there is no such id."""
+        with self._lock:
+            if not any(report["id"] == report_id for report in self._read_reports()):
+                return False
+            resolutions = self._read_resolutions()
+            if resolved:
+                resolutions[report_id] = {"by": by, "at": datetime.now(timezone.utc).isoformat()}
+            elif resolutions.pop(report_id, None) is None:
+                return True
+            self._write_resolutions(resolutions)
+            return True
+
+    def _read_reports(self) -> list[dict[str, object]]:
+        try:
+            lines = self.path.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            return []
+        except (OSError, UnicodeDecodeError):
+            logger.warning("Reports at %s could not be read", self.path)
+            return []
+        return [report for report in map(self._parse, lines) if report is not None]
+
+    @staticmethod
+    def _parse(line: str) -> dict[str, object] | None:
+        """One damaged line must not cost us the rest of the log."""
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(entry, dict):
+            return None
+        fields = {name: entry.get(name) for name in ("user", "problem_id", "text", "timestamp")}
+        if not all(isinstance(value, str) for value in fields.values()):
+            return None
+        return {"id": ReportStore.report_id(entry), **fields}
+
+    @staticmethod
+    def report_id(entry: dict[str, object]) -> str:
+        source = f"{entry['timestamp']}|{entry['user']}|{entry['problem_id']}"
+        return hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
+
+    def _read_resolutions(self) -> dict[str, dict[str, str]]:
+        try:
+            document = json.loads(self.resolutions_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            logger.warning("Resolutions at %s could not be read", self.resolutions_path)
+            return {}
+        if not isinstance(document, dict):
+            return {}
+        resolved = document.get("resolved")
+        if not isinstance(resolved, dict):
+            return {}
+        return {key: value for key, value in resolved.items() if isinstance(value, dict) and key}
+
+    def _write_resolutions(self, resolutions: dict[str, dict[str, str]]) -> None:
+        self.resolutions_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.resolutions_path.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps({"resolved": resolutions}, indent=2) + "\n", encoding="utf-8"
+        )
+        temporary.replace(self.resolutions_path)
 
 
 @dataclass

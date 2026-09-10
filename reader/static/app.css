@@ -65,7 +65,8 @@ h1 {
 .header-content > button,
 .collection-panel button,
 .activity-panel button,
-.stats-panel button {
+.stats-panel button,
+.reports-list button {
   min-height: 2.4rem;
   padding: 0.4rem 0.7rem;
   border: 1px solid #7b6a59;
@@ -77,14 +78,16 @@ h1 {
 .header-content > button:hover:not(:disabled),
 .collection-panel button:hover:not(:disabled),
 .activity-panel button:hover:not(:disabled),
-.stats-panel button:hover:not(:disabled) {
+.stats-panel button:hover:not(:disabled),
+.reports-list button:hover:not(:disabled) {
   background: #efe5d8;
 }
 
 .header-content > button:disabled,
 .collection-panel button:disabled,
 .activity-panel button:disabled,
-.stats-panel button:disabled {
+.stats-panel button:disabled,
+.reports-list button:disabled {
   cursor: not-allowed;
   opacity: 0.48;
 }
@@ -789,4 +792,48 @@ h1 {
   #progress-summary {
     font-size: 0.8rem;
   }
+}
+
+.reports-list {
+  display: grid;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 1rem;
+  list-style: none;
+}
+
+.report-entry {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #d8cec0;
+  border-left: 0.25rem solid #c4762f;
+  border-radius: 0.4rem;
+  background: #fffdf9;
+}
+
+/* A handled report stays readable but stops asking for attention. */
+.report-entry--resolved {
+  border-left-color: #7fce9d;
+  background: #f2efe9;
+  color: #5c5147;
+}
+
+.report-entry__meta,
+.report-entry__resolution {
+  margin: 0;
+  color: #5c5147;
+  font-size: 0.85rem;
+}
+
+.report-entry__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.report-entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }

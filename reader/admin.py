@@ -16,6 +16,7 @@ from pathlib import Path
 from reader.admins import AdminStore
 from reader.auth import AuthError, AuthStore, validate_password
 from reader.metrics import EventLog
+from reader.migrate import migrate_progress
 from reader.stats import build_profile_report, build_report, profile_names, render, render_profile
 
 
@@ -156,6 +157,20 @@ def report_stats(data_directory: Path, days: int, use_utc: bool, profile: str | 
     return 0
 
 
+def run_migration(data_directory: Path, apply: bool) -> int:
+    from reader.server import REPOSITORY_ROOT, load_collections
+
+    ids = {p.problem_id for c in load_collections(REPOSITORY_ROOT) for p in c.problems}
+    report = migrate_progress(data_directory, ids, apply=apply)
+    print(
+        f"{'Migrated' if apply else 'Would migrate'} {report.profiles_changed} profile(s): "
+        f"{report.renamed} problem(s) followed a renamed booklet, "
+        f"{report.retired} no longer exist"
+        f"{' and were moved to retired/' if apply else ''}."
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python3 -m reader.admin")
     parser.add_argument("--data-dir", type=Path, default=Path("reader-data"))
@@ -199,7 +214,15 @@ def main(argv: list[str] | None = None) -> int:
     metrics_command = commands.add_parser("metrics", help="summarise the recorded events")
     metrics_command.add_argument("--days", type=int, help="only the most recent N daily files")
 
+    migrate_command = commands.add_parser(
+        "migrate-ids",
+        help="follow renamed booklets in stored progress (stop the service first)",
+    )
+    migrate_command.add_argument("--apply", action="store_true", help="write; default is a dry run")
+
     arguments = parser.parse_args(argv)
+    if arguments.command == "migrate-ids":
+        return run_migration(arguments.data_dir, arguments.apply)
     if arguments.command == "set-password":
         return set_password(arguments.data_dir, arguments.user, arguments.password)
     if arguments.command == "stats":

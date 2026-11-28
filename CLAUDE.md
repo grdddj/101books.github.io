@@ -321,6 +321,16 @@ curl -X PUT http://127.0.0.1:8123/tsumego/api/progress \
 stamped `now` - there is no way to backdate an import. Before any bulk change,
 copy the user's JSON file somewhere outside the tree.
 
+## Renamed or trimmed booklets
+
+A profile document naming a problem the catalog no longer has is treated as
+corrupted, and that profile's requests all fail. After any change to `books/`
+that renames or drops a booklet, with the service **stopped**, run
+`uv run python -m reader.admin migrate-ids` (dry run) and then `--apply`.
+Renames go in `RENAMED_BOOKLETS` in `reader/migrate.py`; problems that no
+longer exist move to `reader-data/retired/`, and the originals are copied to
+`reader-data/backups/` first.
+
 ## Admin role
 
 ```bash

@@ -1,0 +1,25 @@
+[Unit]
+Description=101 Books Go problem reader
+After=network.target
+
+[Service]
+Type=simple
+User=jirka
+Group=jirka
+WorkingDirectory=/home/jirka/101books.github.io
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/jirka/.local/bin/uv run --frozen --no-sync python -m reader.server --host 127.0.0.1 --port 8123 --base-path /tsumego --data-dir /home/jirka/101books.github.io/reader-data
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+# The checkout lives in $HOME, so the home directory has to stay visible;
+# only the progress directory is writable. --no-sync keeps uv from wanting to
+# write to .venv or its cache at start-up.
+ProtectSystem=strict
+ProtectHome=false
+ReadWritePaths=/home/jirka/101books.github.io/reader-data
+
+[Install]
+WantedBy=multi-user.target

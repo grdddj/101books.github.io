@@ -125,10 +125,8 @@ resolved ones and the whole history. Resolving never rewrites
 
 ## Logs
 
-The server logs to stderr - so `journalctl -u tsumego.service` sees it - and to
-a rotating `reader-data/logs/reader.log` (5 MB, five files kept), which is the
-copy you can read without sudo and that survives a journal rotation. Both carry
-uvicorn's request log and anything the reader itself reports.
+The server logs to stderr, so everything is in the system journal: uvicorn's
+request log and anything the reader itself reports. No sudo is needed to read it.
 
 An error nobody predicted answers with a plain
 `{"error": "The reader failed to handle that request."}` and a 500 - the client
@@ -137,12 +135,11 @@ gets the traceback together with the method, path and address that produced it,
 and the event log gets a `request.failed` entry.
 
 ```bash
-tail -f reader-data/logs/reader.log
+journalctl -u tsumego -f           # follow
+journalctl -u tsumego -p warning    # warnings and errors only
 ```
 
-Failing to open the log file costs the log, never the request.
-
-Log lines and event-log entries are stamped in Prague time with the offset
+Event-log entries are stamped in Prague time with the offset
 spelled out (`2026-09-02T14:19:42+0200`), because everybody using this reader is
 in Czechia and a log you have to shift by two hours in your head is a log you
 misread. The offset is kept rather than dropped so the hour that happens twice
@@ -334,22 +331,21 @@ configuration: it prefixes reader pages, static assets, API requests, direct
 collection links, and browser Back/Forward history. Root behavior remains the
 default when `--base-path` is omitted.
 
-[`deploy/deploy.sh`](deploy/deploy.sh) performs the whole deployment and is safe
-to re-run:
+The service follows `~/app-standard` on the server. To publish a commit there:
 
 ```bash
-sudo ./deploy/deploy.sh              # install or restart
-sudo ./deploy/deploy.sh --uninstall  # remove the service and Apache wiring
+git pull
+just deploy
 ```
 
-It installs a `tsumego.service` unit that runs as the invoking user directly out
-of this checkout, waits for the local health endpoint, enables Apache's proxy
-modules, writes `/etc/apache2/conf-available/tsumego.conf`, includes it from the
-`*:443` virtual host (backing that file up first), validates the configuration
-before reloading, and finally checks the public URL. It also runs
-`uv sync --frozen` so that the environment is built at deploy time; the unit
-then starts the server with `uv run --frozen --no-sync`, which never resolves or
-installs anything and so never needs the network at boot.
+It runs `just check`, installs the packages and `tsumego.service` from this
+repository, restarts, and waits until `/healthz` reports the new commit. If it
+does not, the last deployed commit is started again. The service sees only this
+checkout and writes only to `reader-data/`.
+
+[`deploy/deploy.sh`](deploy/deploy.sh) is for a new server: it also enables
+Apache's proxy modules and includes `/etc/apache2/conf-available/tsumego.conf`
+from the `*:443` virtual host. `--uninstall` removes the service and the wiring.
 
 The equivalent process command is:
 
@@ -363,18 +359,11 @@ uv run python -m reader.server \
 
 `--base-path` accepts a path with or without its leading or trailing slash and
 normalizes it to one canonical prefix. `--data-dir` selects the directory holding
-profiles, credentials, the event log and the log file.
+profiles, credentials and the event log.
 
 Static files and the HTML shell are read from disk on every request, so editing
 `reader/static/` takes effect immediately; a full deployment is not needed for
-frontend-only changes. When a restart is needed after changing
-`reader/server.py` or `reader/api.py`, use the service command below. Changing
-the dependencies needs another `sudo ./deploy/deploy.sh`:
-
-```bash
-sudo systemctl restart tsumego.service
-curl --fail http://127.0.0.1:8123/tsumego/healthz
-```
+frontend-only changes. Everything else goes live with `just deploy`.
 
 Because the service runs from the working tree, that tree is production:
 switching branches or leaving a broken edit in place will break the live site on

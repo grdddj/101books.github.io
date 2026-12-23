@@ -93,33 +93,7 @@ install -d -o "${RUN_USER}" -g "${RUN_USER}" -m 0700 "${DATA_DIR}"
 # --- systemd unit -----------------------------------------------------------
 
 log "Installing ${UNIT_FILE} (runs as ${RUN_USER} from ${APP_DIR})"
-cat > "${UNIT_FILE}" <<EOF
-[Unit]
-Description=101 Books Go problem reader
-After=network.target
-
-[Service]
-Type=simple
-User=${RUN_USER}
-Group=${RUN_USER}
-WorkingDirectory=${APP_DIR}
-Environment=PYTHONDONTWRITEBYTECODE=1
-Environment=PYTHONUNBUFFERED=1
-ExecStart=${UV} run --frozen --no-sync python -m reader.server --host 127.0.0.1 --port ${PORT} --base-path ${BASE_PATH} --data-dir ${DATA_DIR}
-Restart=on-failure
-RestartSec=5s
-NoNewPrivileges=true
-PrivateTmp=true
-# The checkout lives in \$HOME, so the home directory has to stay visible;
-# only the progress directory is writable. --no-sync keeps uv from wanting to
-# write to .venv or its cache at start-up.
-ProtectSystem=strict
-ProtectHome=false
-ReadWritePaths=${DATA_DIR}
-
-[Install]
-WantedBy=multi-user.target
-EOF
+install -m 644 "${APP_DIR}/${SERVICE_NAME}" "${UNIT_FILE}"
 
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}" >/dev/null

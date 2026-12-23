@@ -11,7 +11,6 @@ Standard library only, like `reader.auth` - this is read on a request path.
 
 import json
 import logging
-import os
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -65,5 +64,5 @@ class AdminStore:
         self.data_directory.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps({"admins": names}, indent=2) + "\n", encoding="utf-8")
-        os.chmod(temporary, 0o600)
+        temporary.chmod(0o600)
         temporary.replace(self.path)

@@ -1,12 +1,15 @@
 import hashlib
 import json
+import logging
 import re
 import socket
 import threading
 import unittest
 from datetime import datetime
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -215,6 +218,8 @@ class BasePathTests(unittest.TestCase):
 class CommandLineTests(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = CliRunner()
+        # It would bind the log to the runner's stderr, which closes after the call
+        self.enterContext(patch("reader.server.configure_logging"))
 
     def test_the_options_need_no_subcommand(self) -> None:
         # The systemd unit and every documented invocation pass options
@@ -337,7 +342,7 @@ class ProgressStoreTests(unittest.TestCase):
 
         parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
         self.assertIsNotNone(parsed.utcoffset())
-        self.assertEqual(parsed.utcoffset().total_seconds(), 0)
+        self.assertEqual(parsed.strftime("%z"), "+0000")
         self.assertEqual(ProgressStore(path, {self.problem_id}).get_user("Ada"), result)
         event_timestamp = store.get_activity("Ada", 1)[0]["timestamp"]
         self.assertEqual(event_timestamp, timestamp)
@@ -350,7 +355,7 @@ class ProgressStoreTests(unittest.TestCase):
         allow_first_write = threading.Event()
         second_update_done = threading.Event()
 
-        def blocking_write(user: str, data: dict[str, object]) -> None:
+        def blocking_write(user: str, data: dict[str, Any]) -> None:
             if not first_write_started.is_set():
                 first_write_started.set()
                 self.assertTrue(allow_first_write.wait(timeout=1))
@@ -389,7 +394,7 @@ class ProgressStoreTests(unittest.TestCase):
         allow_ada_write = threading.Event()
         bert_update_done = threading.Event()
 
-        def blocking_ada_write(user: str, data: dict[str, object]) -> None:
+        def blocking_ada_write(user: str, data: dict[str, Any]) -> None:
             if user == "Ada":
                 ada_write_started.set()
                 self.assertTrue(allow_ada_write.wait(timeout=1))
@@ -564,7 +569,12 @@ class HttpApiTests(unittest.TestCase):
         self.server_thread.start()
         self.origin = f"http://127.0.0.1:{self.server.server_address[1]}"
         self.base_url = f"{self.origin}{self.base_path}"
-        self.log_file = self.root / "reader-data/logs/reader.log"
+        self.log = StringIO()
+        handler = logging.StreamHandler(self.log)
+        root_logger = logging.getLogger()
+        root_logger.setLevel(logging.INFO)
+        root_logger.addHandler(handler)
+        self.addCleanup(root_logger.removeHandler, handler)
         self.token = self.sign_in("Ada")
 
     def tearDown(self) -> None:
@@ -585,7 +595,16 @@ class HttpApiTests(unittest.TestCase):
     def test_health_endpoint_reports_service_status(self) -> None:
         response = self.get_json("/healthz")
 
-        self.assertEqual(response, {"status": "ok"})
+        self.assertEqual(response["status"], "ok")
+        self.assertEqual(response["checks"], {"store": "ok"})
+        self.assertNotEqual(response["version"], "unknown")
+
+    def test_a_data_folder_that_cannot_be_written_is_unhealthy(self) -> None:
+        with patch("reader.server.os.access", return_value=False):
+            status, response = self.request_json("/healthz")
+
+        self.assertEqual(status, 503)
+        self.assertEqual(response["checks"], {"store": "the data folder is not writable"})
 
     def test_reader_shell_carries_the_site_title(self) -> None:
         with urlopen(f"{self.base_url}/") as response:
@@ -715,7 +734,7 @@ class HttpApiTests(unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertIn("error", response)
 
-    def session(self, **payload: object) -> tuple[int, dict[str, object]]:
+    def session(self, **payload: object) -> tuple[int, dict[str, Any]]:
         return self.request_json(
             "/api/session",
             method="POST",
@@ -811,7 +830,7 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertIn("claim", str(response["error"]).lower())
 
-    def recorded_events(self) -> list[dict[str, object]]:
+    def recorded_events(self) -> list[dict[str, Any]]:
         return self.server.event_log.read()
 
     def test_sign_ins_and_rejections_are_recorded_with_their_reason(self) -> None:
@@ -837,20 +856,15 @@ class HttpApiTests(unittest.TestCase):
         )
         self.request_json("/api/session", method="POST", data=b"{")
 
-        written = json.dumps(self.recorded_events()) + self.log_file.read_text(encoding="utf-8")
+        written = json.dumps(self.recorded_events()) + self.log.getvalue()
 
         self.assertNotIn(self.TEST_PASSWORD, written)
         self.assertNotIn(self.token, written)
 
-    def test_requests_are_logged_to_a_file_in_the_data_directory(self) -> None:
+    def test_requests_are_logged(self) -> None:
         self.get_json("/api/collections")
 
-        self.assertIn("/api/collections", self.log_file.read_text(encoding="utf-8"))
-
-    def test_the_log_is_no_more_readable_than_the_data_it_sits_in(self) -> None:
-        # It carries visitors' addresses, like the event log beside it.
-        self.assertEqual(self.log_file.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(self.log_file.parent.stat().st_mode & 0o777, 0o700)
+        self.assertIn("/api/collections", self.log.getvalue())
 
     def test_an_unexpected_failure_answers_json_and_lands_in_the_log(self) -> None:
         # Everything the routes expect is already caught and turned into a
@@ -858,10 +872,10 @@ class HttpApiTests(unittest.TestCase):
         def explode(*_args: object, **_kwargs: object) -> None:
             raise RuntimeError("nobody saw this coming")
 
-        self.server.progress_store.get_activity = explode
+        self.enterContext(patch.object(self.server.progress_store, "get_activity", explode))
 
         status, response = self.request_json("/api/activity")
-        logged = self.log_file.read_text(encoding="utf-8")
+        logged = self.log.getvalue()
 
         self.assertEqual(status, 500)
         self.assertIn("error", response)
@@ -1129,7 +1143,7 @@ class HttpApiTests(unittest.TestCase):
 
     PROBLEM_ID = "200-basic-go-problems:24176/174140@1"
 
-    def post_report(self, text: str) -> dict[str, object]:
+    def post_report(self, text: str) -> dict[str, Any]:
         status, response = self.request_json(
             "/api/reports",
             method="POST",
@@ -1425,12 +1439,12 @@ class HttpApiTests(unittest.TestCase):
         problem_directory.mkdir(parents=True)
         (problem_directory / "174140.sgf").write_text("(;AB[aa]AW[bb];B[cc];W[dd])")
 
-    def get_json(self, path: str) -> dict[str, object] | list[dict[str, object]]:
+    def get_json(self, path: str) -> Any:
         status, response = self.request_json(path)
         self.assertEqual(status, 200)
         return response
 
-    def put_json(self, path: str, payload: dict[str, object]) -> dict[str, object]:
+    def put_json(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         status, response = self.request_json(
             path,
             method="PUT",
@@ -1462,7 +1476,7 @@ class HttpApiTests(unittest.TestCase):
         data: bytes | None = None,
         headers: dict[str, str] | None = None,
         authenticated: bool = True,
-    ) -> tuple[int, dict[str, object] | list[dict[str, object]]]:
+    ) -> tuple[int, Any]:
         headers = dict(headers or {})
         if authenticated and getattr(self, "token", None):
             headers.setdefault("Authorization", f"Bearer {self.token}")

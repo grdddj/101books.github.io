@@ -1,22 +1,39 @@
 [project]
 name = "101books-go-reader"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "typer>=0.15",
     "uvicorn>=0.34",
 ]
 
+[dependency-groups]
+dev = [
+    "basedpyright>=1.30",
+    "pytest>=9",
+    "pytest-xdist>=3.8",
+    "ruff>=0.14",
+]
+
 [tool.ruff]
-target-version = "py310"
+# scripts/ builds the PDFs and belongs to the original project
+extend-exclude = ["scripts", "*.md"]
+target-version = "py312"
 line-length = 100
 # The packages live at the repository root, so that is where ruff has to look
 # for them; with "reader" here it treated `reader.auth` as a third-party import.
 src = ["."]
 
 [tool.ruff.lint]
-extend-select = ["I"]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PTH"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["reader", "tests"]
+
+[tool.basedpyright]
+include = ["reader", "tests"]
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

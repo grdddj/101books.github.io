@@ -26,7 +26,7 @@ class EventLogTests(unittest.TestCase):
         self.assertEqual(entry["event"], "session.login")
         self.assertEqual(entry["user"], "ada")
         self.assertEqual(entry["ip"], "203.0.113.4")
-        self.assertEqual(_offset(entry["timestamp"]), timedelta(hours=2))
+        self.assertIn(_offset(entry["timestamp"]), {timedelta(hours=1), timedelta(hours=2)})
 
     def test_absent_fields_are_omitted_rather_than_stored_as_null(self) -> None:
         self.log.record("session.logout", user=None, ip="203.0.113.4")

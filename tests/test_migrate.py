@@ -2,6 +2,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from reader.migrate import migrate_progress
 
@@ -9,7 +10,7 @@ IDS = {"new-part-1:1/2@1", "kept:3/4@1"}
 ALIASES = {"old-1": "new-part-1"}
 
 
-def document(problems: dict[str, str]) -> dict[str, object]:
+def document(problems: dict[str, str]) -> dict[str, Any]:
     return {
         "user": "Karel",
         "problems": {
@@ -30,10 +31,10 @@ class MigrateProgressTests(unittest.TestCase):
         (self.root / "users").mkdir()
         self.path = self.root / "users" / "a.json"
 
-    def write(self, data: dict[str, object]) -> None:
+    def write(self, data: dict[str, Any]) -> None:
         self.path.write_text(json.dumps(data))
 
-    def read(self) -> dict[str, object]:
+    def read(self) -> dict[str, Any]:
         return json.loads(self.path.read_text())
 
     def test_renamed_booklet_keeps_its_progress(self) -> None:

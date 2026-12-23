@@ -25,6 +25,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from reader.admins import AdminStore
 from reader.auth import AuthError, AuthStore
 from reader.metrics import EventLog
+from reader.version import git_version
 
 if TYPE_CHECKING:
     from reader.server import Collection, ProgressStore, ReportStore
@@ -142,6 +143,7 @@ def create_app(
     admin_store: AdminStore,
     usage_report: Callable[[int], dict[str, object]],
     event_log: EventLog,
+    store_problem: Callable[[], str | None],
     base_path: str,
     static_directory: Path,
     max_request_body_bytes: int,
@@ -149,6 +151,7 @@ def create_app(
     from reader.server import StorageCorruptionError
 
     static_root = static_directory.resolve()
+    version = git_version()
     catalog = [
         {
             "slug": collection.slug,
@@ -279,7 +282,15 @@ def create_app(
 
     @readable(route("/healthz"))
     def _healthz(_request: Request) -> Response:
-        return json_response(HTTPStatus.OK, {"status": "ok"})
+        problem = store_problem()
+        return json_response(
+            HTTPStatus.SERVICE_UNAVAILABLE if problem else HTTPStatus.OK,
+            {
+                "status": "error" if problem else "ok",
+                "version": version,
+                "checks": {"store": problem or "ok"},
+            },
+        )
 
     @readable(route("/api/collections"))
     def _catalog(_request: Request) -> Response:

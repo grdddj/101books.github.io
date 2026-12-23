@@ -16,7 +16,7 @@ raw - the client renders them through `toLocaleString()`. Moving them would
 mean a migration of every stored event to gain nothing a reader would see.
 """
 
-from datetime import datetime, timezone, tzinfo
+from datetime import UTC, datetime, tzinfo
 
 ZONE_NAME = "Europe/Prague"
 
@@ -30,11 +30,11 @@ def _zone() -> tzinfo:
     try:
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     except ImportError:  # pragma: no cover - zoneinfo is stdlib since 3.9
-        return timezone.utc
+        return UTC
     try:
         return ZoneInfo(ZONE_NAME)
     except ZoneInfoNotFoundError:  # pragma: no cover - depends on the host
-        return timezone.utc
+        return UTC
 
 
 ZONE: tzinfo = _zone()
@@ -53,5 +53,5 @@ def stamp(moment: datetime | None = None) -> str:
     if moment is None:
         moment = now()
     elif moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
+        moment = moment.replace(tzinfo=UTC)
     return moment.astimezone(ZONE).isoformat(timespec="microseconds")

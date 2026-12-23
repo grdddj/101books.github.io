@@ -19,9 +19,9 @@ Consequences that matter more than they look:
 - Editing `reader/static/*` changes the live site **immediately** - the server
   reads static files and the HTML shell from disk on every request.
 - Editing `reader/server.py` or `reader/api.py` needs a restart to take effect.
-- Changing `pyproject.toml` needs `sudo ./deploy/deploy.sh`, not a restart: the
-  unit runs `uv run --no-sync` so that starting the service never touches the
-  network, which also means it never installs anything.
+- Publish with `just deploy`: it checks, installs, restarts and goes back if
+  `/healthz` does not report the new commit. It needs the sudo password when
+  `tsumego.service` changed, so ask the user to run it.
 - `git checkout`, `git stash`, or leaving a broken edit in the tree changes what
   visitors get. Never leave the tree in a non-working state.
 - `reader-data/` inside the tree holds all solving progress and is gitignored.
@@ -39,11 +39,11 @@ Consequences that matter more than they look:
 | Apache | `/etc/apache2/conf-available/tsumego.conf`, included from the `*:443` vhost of `jirkuvserver.cz-le-ssl.conf` |
 
 ```bash
-sudo ./deploy/deploy.sh              # full install or re-deploy, idempotent (runs uv sync)
+just deploy                          # check, install, restart, verify
+sudo ./deploy/deploy.sh              # new server only: also wires up Apache
 sudo ./deploy/deploy.sh --uninstall  # remove service + Apache wiring
 
-sudo systemctl restart tsumego.service   # after any reader/server.py change
-sudo journalctl -u tsumego.service -n 50 # logs
+journalctl -u tsumego -n 50              # logs
 curl --fail http://127.0.0.1:8123/tsumego/healthz
 ```
 
@@ -250,11 +250,9 @@ Cache); there is no API token on this machine.
 
 ## Logs
 
-`reader/logs.py` points the root logger at stderr *and* at a rotating
-`reader-data/logs/reader.log` (5 MB x 5). uvicorn runs with `log_config=None`
-precisely so that its access and error loggers keep propagating to the root and
-land in that file too; restoring uvicorn's own logging config would silently
-empty it.
+`reader/logs.py` points the root logger at stderr, which systemd puts into the
+journal with its level. uvicorn runs with `log_config=None` so that its access
+and error loggers keep propagating to the root.
 
 Unhandled exceptions go through `UnhandledErrorMiddleware`, which logs the
 traceback with the request that caused it, records a `request.failed` event, and
@@ -265,11 +263,8 @@ after calling it, so the traceback is logged a second time *after* the response
 has gone out, which makes the log racy to read.
 
 ```bash
-tail -f reader-data/logs/reader.log
+journalctl -u tsumego -f    # no sudo needed
 ```
-
-Opening the file is best effort: a data directory that cannot be written costs
-the log, never the request.
 
 ## Event log
 
@@ -278,7 +273,7 @@ the log, never the request.
 is best effort and must stay that way: it is wrapped so an `OSError` can never
 turn into a failed request.
 
-- **Timestamps are Prague time, not UTC**, here and in `reader/logs.py`, via
+- **Timestamps are Prague time, not UTC** here, via
   `reader/clock.py`; the offset is always written out so the repeated autumn
   hour stays unambiguous. The daily file name follows the Prague day. Files
   written before this change carry `Z` and everything that reads them handles

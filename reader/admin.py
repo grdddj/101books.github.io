@@ -10,7 +10,7 @@ import getpass
 import json
 import sys
 from collections import Counter
-from datetime import timezone
+from datetime import UTC
 from pathlib import Path
 
 from reader.admins import AdminStore
@@ -103,7 +103,8 @@ def report_metrics(data_directory: Path, days: int | None) -> int:
         return 0
 
     print(
-        f"{len(entries)} events from {entries[0]['timestamp'][:10]} to {entries[-1]['timestamp'][:10]}\n"
+        f"{len(entries)} events from {entries[0]['timestamp'][:10]}"
+        f" to {entries[-1]['timestamp'][:10]}\n"
     )
 
     print("by event")
@@ -141,7 +142,7 @@ def report_metrics(data_directory: Path, days: int | None) -> int:
 
 
 def report_stats(data_directory: Path, days: int, use_utc: bool, profile: str | None) -> int:
-    zone = timezone.utc if use_utc else None
+    zone = UTC if use_utc else None
     if profile is None:
         print(render(build_report(data_directory, days=days, zone=zone)))
         return 0

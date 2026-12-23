@@ -182,7 +182,7 @@ class AuthStore:
             return None
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
             raise AuthError("Credential storage is unavailable", 500) from error
-        if not isinstance(record, dict) or not self._CREDENTIAL_KEYS <= set(record):
+        if not isinstance(record, dict) or not set(record) >= self._CREDENTIAL_KEYS:
             raise AuthError("Credential storage is corrupted", 500)
         if record.get("user") != user:
             raise AuthError("Credential storage is corrupted", 500)
@@ -191,11 +191,11 @@ class AuthStore:
     def write_credential(self, user: str, password: str) -> None:
         record = {"user": user, **hash_password(password)}
         self.credentials_directory.mkdir(parents=True, exist_ok=True)
-        os.chmod(self.credentials_directory, 0o700)
+        self.credentials_directory.chmod(0o700)
         path = self.credential_path(user)
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-        os.chmod(temporary, 0o600)
+        temporary.chmod(0o600)
         temporary.replace(path)
 
     # -- sessions -------------------------------------------------------
@@ -213,7 +213,7 @@ class AuthStore:
         self.data_directory.mkdir(parents=True, exist_ok=True)
         temporary = self.secret_path.with_suffix(".tmp")
         temporary.write_bytes(secret)
-        os.chmod(temporary, 0o600)
+        temporary.chmod(0o600)
         temporary.replace(self.secret_path)
         return secret
 

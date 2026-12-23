@@ -10,12 +10,13 @@ from _thread import LockType
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, ClassVar
 
 import typer
 import uvicorn
+from starlette.types import ASGIApp
 
 from reader.admins import AdminStore
 from reader.auth import AuthStore
@@ -92,7 +93,7 @@ class ReportStore:
             "user": user,
             "problem_id": problem_id,
             "text": text,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
         with self._lock, self.path.open("a", encoding="utf-8") as output:
             json.dump(entry, output)
@@ -121,7 +122,7 @@ class ReportStore:
                 return False
             resolutions = self._read_resolutions()
             if resolved:
-                resolutions[report_id] = {"by": by, "at": datetime.now(timezone.utc).isoformat()}
+                resolutions[report_id] = {"by": by, "at": datetime.now(UTC).isoformat()}
             elif resolutions.pop(report_id, None) is None:
                 return True
             self._write_resolutions(resolutions)
@@ -290,6 +291,14 @@ class ProgressStore:
                 if entry.references == 0:
                     del self._user_locks[user]
 
+    def problem(self) -> str | None:
+        """What keeps progress from being saved, for `/healthz`."""
+        if not os.access(self.data_directory, os.W_OK):
+            return "the data folder is not writable"
+        if self.users_directory.exists() and not os.access(self.users_directory, os.W_OK):
+            return "the progress folder is not writable"
+        return None
+
     def has_user(self, user: str) -> bool:
         return self._user_path(self._validate_user(user)).exists()
 
@@ -382,7 +391,7 @@ class ProgressStore:
             parsed = ProgressStore._parse_utc_timestamp(timestamp)
         except ValueError:
             return False
-        return parsed.tzinfo is not None and parsed.utcoffset() == timezone.utc.utcoffset(parsed)
+        return parsed.tzinfo is not None and parsed.utcoffset() == UTC.utcoffset(parsed)
 
     @staticmethod
     def _parse_utc_timestamp(timestamp: str) -> datetime:
@@ -390,7 +399,7 @@ class ProgressStore:
 
     @staticmethod
     def _utc_now() -> str:
-        return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
     @staticmethod
     def _is_valid_persisted_user(user: str) -> bool:
@@ -661,7 +670,7 @@ class ReaderServer:
 
     def __init__(
         self,
-        app: object,
+        app: ASGIApp,
         host: str,
         port: int,
         event_log: EventLog,
@@ -674,7 +683,7 @@ class ReaderServer:
         self._socket = socket.create_server((host, port))
         self.server_address: tuple[str, int] = self._socket.getsockname()
         # log_config=None: uvicorn's own dictConfig detaches its loggers from
-        # the root logger, which is exactly where the file handler lives.
+        # the root logger, which writes them to the journal.
         self._server = uvicorn.Server(uvicorn.Config(app, log_level="info", log_config=None))
         self._stopped = threading.Event()
 
@@ -704,7 +713,6 @@ def create_server(
     from reader.api import create_app
 
     normalized_base_path = normalize_base_path(base_path)
-    configure_logging(data_directory)
     collections = load_collections(repository_root)
     progress_store = ProgressStore(
         data_directory,
@@ -734,6 +742,7 @@ def create_server(
         admin_store=AdminStore(data_directory),
         usage_report=usage_report,
         event_log=event_log,
+        store_problem=progress_store.problem,
         base_path=normalized_base_path,
         static_directory=Path(__file__).parent / "static",
         max_request_body_bytes=MAX_PROGRESS_REQUEST_BODY_BYTES,
@@ -760,7 +769,7 @@ def serve(
     port: Annotated[int, typer.Option(help="Port to listen on.")] = 8000,
     data_dir: Annotated[
         Path,
-        typer.Option(help="Profiles, credentials, the event log and the log file."),
+        typer.Option(help="Profiles, credentials and the event log."),
     ] = REPOSITORY_ROOT / "reader-data",
     base_path: Annotated[
         str,
@@ -771,6 +780,7 @@ def serve(
     ] = "",
 ) -> None:
     """Serve the Go problem reader."""
+    configure_logging()
     server = create_server(REPOSITORY_ROOT, data_dir, host, port, base_path)
     try:
         server.serve_forever()

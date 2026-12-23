@@ -13,7 +13,7 @@ Days are bucketed in the machine's local zone by default: a session that ends at
 import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -129,7 +129,7 @@ def build_report(
     start, end = _window(days, zone, now, marks)
     in_window = _within(marks, start, end, zone)
     events = _events_within(read_events(data_directory), start, end, zone)
-    reference = (now or datetime.now(timezone.utc)).astimezone(zone)
+    reference = (now or datetime.now(UTC)).astimezone(zone)
 
     return Report(
         start=start,
@@ -181,7 +181,7 @@ def build_profile_report(
         [entry for entry in events if entry.get("user") == name], start, end, zone
     )
     durations = [mark.duration_seconds for mark in in_window if mark.duration_seconds is not None]
-    reference = (now or datetime.now(timezone.utc)).astimezone(zone)
+    reference = (now or datetime.now(UTC)).astimezone(zone)
 
     return ProfileReport(
         user=name,
@@ -233,7 +233,7 @@ def _window(
     days: int, zone: tzinfo | None, now: datetime | None, marks: list[Mark]
 ) -> tuple[date, date]:
     """The reported range, ending today. `days` of 0 or less means all of it."""
-    end = (now or datetime.now(timezone.utc)).astimezone(zone).date()
+    end = (now or datetime.now(UTC)).astimezone(zone).date()
     if days > 0:
         return end - timedelta(days=days - 1), end
     earliest = min((mark.moment.astimezone(zone).date() for mark in marks), default=end)
@@ -340,7 +340,7 @@ def _parse(timestamp: Any) -> datetime | None:
         moment = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _profiles(marks: list[Mark], zone: tzinfo | None) -> list[ProfileWindow]:
@@ -640,7 +640,7 @@ def _render_days(report: "Report | ProfileReport", name_users: bool = True) -> l
     return lines
 
 
-def _render_collections(report: Report) -> list[str]:
+def _render_collections(report: "Report | ProfileReport") -> list[str]:
     lines = ["", "collections"]
     for slug, count in report.collections[:10]:
         lines.append(f"  {count:>5}  {slug}")

@@ -1,10 +1,12 @@
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from reader.stats import (
+    ProfileReport,
     build_profile_report,
     build_report,
     read_marks,
@@ -15,9 +17,7 @@ from reader.stats import (
 
 
 def _stamp(day: int, hour: int = 12, minute: int = 0) -> str:
-    return (
-        datetime(2026, 9, day, hour, minute, tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
-    )
+    return datetime(2026, 9, day, hour, minute, tzinfo=UTC).isoformat().replace("+00:00", "Z")
 
 
 class StatsTestCase(unittest.TestCase):
@@ -27,9 +27,9 @@ class StatsTestCase(unittest.TestCase):
         self.root = Path(self.temporary_directory.name)
         (self.root / "users").mkdir()
         (self.root / "metrics").mkdir()
-        self.now = datetime(2026, 9, 10, 20, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 9, 10, 20, 0, tzinfo=UTC)
 
-    def write_profile(self, user: str, events: list[dict[str, object]]) -> None:
+    def write_profile(self, user: str, events: list[dict[str, Any]]) -> None:
         problems = {
             str(event["problem_id"]): {
                 "status": event["status"],
@@ -41,12 +41,12 @@ class StatsTestCase(unittest.TestCase):
         path = self.root / "users" / f"{user}.json"
         path.write_text(json.dumps(document), encoding="utf-8")
 
-    def write_metrics(self, day: str, entries: list[dict[str, object]]) -> None:
+    def write_metrics(self, day: str, entries: list[dict[str, Any]]) -> None:
         lines = "".join(json.dumps(entry) + "\n" for entry in entries)
         (self.root / "metrics" / f"{day}.jsonl").write_text(lines, encoding="utf-8")
 
     def report(self, days: int = 7):
-        return build_report(self.root, days=days, zone=timezone.utc, now=self.now)
+        return build_report(self.root, days=days, zone=UTC, now=self.now)
 
 
 class MarkReadingTests(StatsTestCase):
@@ -124,7 +124,7 @@ class WindowTests(StatsTestCase):
     def test_the_clock_defaults_to_now_the_way_the_command_line_calls_it(self) -> None:
         # The CLI passes no `now`; every other test does, which is how a crash
         # on the default path reached a release.
-        for zone in (timezone.utc, None):
+        for zone in (UTC, None):
             with self.subTest(zone=zone):
                 report = build_report(self.root, days=7, zone=zone)
 
@@ -320,13 +320,15 @@ class ProfileReportTests(StatsTestCase):
             "duration_seconds": duration,
         }
 
-    def profile_report(self, user: str = "ada", days: int = 7):
-        return build_profile_report(self.root, user, days=days, zone=timezone.utc, now=self.now)
+    def profile_report(self, user: str = "ada", days: int = 7) -> ProfileReport:
+        report = build_profile_report(self.root, user, days=days, zone=UTC, now=self.now)
+        assert report is not None
+        return report
 
     def test_an_unknown_name_is_reported_rather_than_rendered_as_an_empty_page(self) -> None:
         self.write_profile("ada", [self.solving(9, 12, 0, 1)])
 
-        self.assertIsNone(self.profile_report("nobody"))
+        self.assertIsNone(build_profile_report(self.root, "nobody", days=7, zone=UTC, now=self.now))
 
     def test_a_name_typed_in_the_wrong_case_still_finds_the_profile(self) -> None:
         self.write_profile("Magic", [self.solving(9, 12, 0, 1)])
@@ -378,6 +380,7 @@ class ProfileReportTests(StatsTestCase):
         report = self.profile_report(days=7)
 
         self.assertEqual(len(report.marks), 1)
+        assert report.lifetime is not None
         self.assertEqual(report.lifetime.solved, 2)
 
     def test_the_fastest_and_slowest_marks_ignore_the_untimed_ones(self) -> None:
@@ -452,7 +455,7 @@ class RenderTests(StatsTestCase):
 class PayloadTests(StatsTestCase):
     """The shape the admin panel is rendered from."""
 
-    def solved(self, day: int, hour: int, problem: int, seconds: int) -> dict[str, object]:
+    def solved(self, day: int, hour: int, problem: int, seconds: int) -> dict[str, Any]:
         return {
             "problem_id": f"book-a:1/{problem}@1",
             "status": "solved",
@@ -460,7 +463,7 @@ class PayloadTests(StatsTestCase):
             "duration_seconds": seconds,
         }
 
-    def payload(self, days: int = 7) -> dict[str, object]:
+    def payload(self, days: int = 7) -> dict[str, Any]:
         return report_payload(self.report(days=days))
 
     def test_the_window_totals_and_profiles_are_carried_over(self) -> None:

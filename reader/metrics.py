@@ -13,7 +13,6 @@ request for the person using the reader.
 """
 
 import json
-import os
 import threading
 from _thread import LockType
 from pathlib import Path
@@ -35,7 +34,7 @@ class EventLog:
         try:
             with self._guard:
                 self.directory.mkdir(parents=True, exist_ok=True)
-                os.chmod(self.directory, 0o700)
+                self.directory.chmod(0o700)
                 path = self.directory / f"{entry['timestamp'][:10]}.jsonl"
                 with path.open("a", encoding="utf-8") as log_file:
                     log_file.write(line)

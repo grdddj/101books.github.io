@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { readFile } from "node:fs/promises";
+import test from "node:test";
 import vm from "node:vm";
 
 const appSource = await readFile(new URL("../reader/static/app.js", import.meta.url), "utf8");
@@ -220,7 +220,7 @@ globalThis.readerTestApi = {
   const flushTimers = () => {
     const callbacks = [...timers.values()];
     timers.clear();
-    callbacks.forEach((callback) => callback());
+    for (const callback of callbacks) callback();
     return callbacks.length;
   };
   const firePopstate = async () => windowListeners.get("popstate")?.();
@@ -279,7 +279,12 @@ function createProblems(startNumber = 1) {
   }));
 }
 
-function createFetch({ rejectPut = false, putNetworkError = false, admins = [], startNumber = 1 } = {}) {
+function createFetch({
+  rejectPut = false,
+  putNetworkError = false,
+  admins = [],
+  startNumber = 1,
+} = {}) {
   const problems = createProblems(startNumber);
   return async (path, options = {}) => {
     const session = sessionResponse(path, options, { admins });
@@ -507,20 +512,20 @@ test("the activity dialog loads base-prefixed recent events and restores keyboar
     throw new Error(`Unexpected request: ${path}`);
   };
   const activityEvents = {
-        events: [
-          {
-            timestamp: "2026-08-23T12:34:56Z",
-            status: "solved",
-            collection_title: "Basic shapes",
-            problem_number: 1,
-          },
-          {
-            timestamp: "2026-08-23T12:30:00Z",
-            status: "revisit",
-            collection_title: "Basic shapes",
-            problem_number: 1,
-          },
-        ],
+    events: [
+      {
+        timestamp: "2026-08-23T12:34:56Z",
+        status: "solved",
+        collection_title: "Basic shapes",
+        problem_number: 1,
+      },
+      {
+        timestamp: "2026-08-23T12:30:00Z",
+        status: "revisit",
+        collection_title: "Basic shapes",
+        problem_number: 1,
+      },
+    ],
   };
   const { context, documentState, elements } = loadApp({
     basePath: "/tsumego",
@@ -553,7 +558,12 @@ test("the activity dialog loads base-prefixed recent events and restores keyboar
     ],
   );
 
-  const tab = { key: "Tab", preventDefault() { this.prevented = true; } };
+  const tab = {
+    key: "Tab",
+    preventDefault() {
+      this.prevented = true;
+    },
+  };
   context.readerTestApi.handleKeydown(tab);
   assert.equal(tab.prevented, true);
   assert.equal(documentState.activeElement, closeButton);
@@ -690,7 +700,10 @@ test("a problem number outside the collection reports an error and loads nothing
   await context.readerTestApi.startReader();
 
   assert.equal(elements.get("#collection-title").textContent, "");
-  assert.match(elements.get("#status-feedback").textContent, /problem 4 is not in this collection/i);
+  assert.match(
+    elements.get("#status-feedback").textContent,
+    /problem 4 is not in this collection/i,
+  );
   assert.equal(elements.get("#change-collection").disabled, false);
 });
 
@@ -994,9 +1007,7 @@ test("the collection list shows progress states and solved percentages", async (
 
   await context.readerTestApi.startReader();
 
-  const options = elements
-    .get("#collection-list")
-    .appended.map((item) => item.appended[0]);
+  const options = elements.get("#collection-list").appended.map((item) => item.appended[0]);
   assert.equal(options[0].className, "collection-option");
   assert.equal(options[1].className, "collection-option collection-option--started");
   assert.equal(options[2].className, "collection-option collection-option--partial");
@@ -1297,7 +1308,12 @@ test("the collection dialog traps focus, restores its invoker, and blocks reader
   context.readerTestApi.openCollectionPanel({ currentTarget: changeButton });
 
   assert.equal(documentState.activeElement, firstOption);
-  const forwardTab = { key: "Tab", preventDefault() { this.prevented = true; } };
+  const forwardTab = {
+    key: "Tab",
+    preventDefault() {
+      this.prevented = true;
+    },
+  };
   context.readerTestApi.handleKeydown(forwardTab);
   assert.equal(forwardTab.prevented, true);
   assert.equal(documentState.activeElement, secondOption);
@@ -1305,7 +1321,13 @@ test("the collection dialog traps focus, restores its invoker, and blocks reader
   context.readerTestApi.handleKeydown({ key: "Tab", preventDefault() {} });
   assert.equal(documentState.activeElement, closeButton);
 
-  const backwardTab = { key: "Tab", shiftKey: true, preventDefault() { this.prevented = true; } };
+  const backwardTab = {
+    key: "Tab",
+    shiftKey: true,
+    preventDefault() {
+      this.prevented = true;
+    },
+  };
   context.readerTestApi.handleKeydown(backwardTab);
   assert.equal(backwardTab.prevented, true);
   assert.equal(documentState.activeElement, secondOption);
@@ -1437,7 +1459,23 @@ test("specialized training in tesuji 4 problem 7 does not claim the board's widt
   // the board's edge and the shape looked hemmed in with nowhere to run.
   const crop = context.readerTestApi.getBoardCrop({
     black: ["cr", "dr", "er", "es", "fq", "gq", "gr", "is", "hp", "go", "io", "cp", "cq"],
-    white: ["br", "bq", "bp", "co", "do", "dp", "dq", "eq", "fr", "fs", "gs", "hs", "hr", "hq", "ir"],
+    white: [
+      "br",
+      "bq",
+      "bp",
+      "co",
+      "do",
+      "dp",
+      "dq",
+      "eq",
+      "fr",
+      "fs",
+      "gs",
+      "hs",
+      "hr",
+      "hq",
+      "ir",
+    ],
   });
 
   assert.equal(crop.leftAtEdge, true);
@@ -1475,7 +1513,23 @@ test("a crop that stops within three lines of a side is pulled out to it", () =>
   // column d, so the margin used to stop at column c and the group read as if
   // it were already against the left side. Two lines were missing.
   const capturingRace = {
-    black: ["dp", "do", "dn", "em", "fm", "dl", "eq", "fq", "gq", "fp", "gp", "hp", "fr", "fs", "gs"],
+    black: [
+      "dp",
+      "do",
+      "dn",
+      "em",
+      "fm",
+      "dl",
+      "eq",
+      "fq",
+      "gq",
+      "fp",
+      "gp",
+      "hp",
+      "fr",
+      "fs",
+      "gs",
+    ],
     white: ["dq", "ep", "eo", "fo", "go", "ho", "ip", "hq", "hr", "gr", "hs", "ir"],
   };
   const race = cropFor(capturingRace);
@@ -1585,10 +1639,7 @@ test("rectangular crops set matching dimensions and keep grid intervals square",
   const board = elements.get("#board");
   assert.equal(board.style["--board-columns"], 10);
   assert.equal(board.style["--board-rows"], 8);
-  assert.match(
-    appCss,
-    /aspect-ratio:\s*var\(--board-columns\)\s*\/\s*var\(--board-rows\);/,
-  );
+  assert.match(appCss, /aspect-ratio:\s*var\(--board-columns\)\s*\/\s*var\(--board-rows\);/);
 });
 
 test("board creates one explicit grid line for every crop row and column", () => {
@@ -1600,14 +1651,8 @@ test("board creates one explicit grid line for every crop row and column", () =>
     .get("#board")
     .appended.find((element) => element.className === "goban-grid");
   const gridLines = grid.appended;
-  assert.equal(
-    gridLines.filter((line) => line.className.includes("vertical")).length,
-    10,
-  );
-  assert.equal(
-    gridLines.filter((line) => line.className.includes("horizontal")).length,
-    8,
-  );
+  assert.equal(gridLines.filter((line) => line.className.includes("vertical")).length, 10);
+  assert.equal(gridLines.filter((line) => line.className.includes("horizontal")).length, 8);
 });
 
 test("the solution crop widens only once the solution is on screen", () => {
@@ -1676,7 +1721,10 @@ test("a move replayed on an earlier point is captioned rather than hidden", () =
   const numbered = elements
     .get("#board")
     .appended.filter((element) => String(element.className).includes("stone--numbered"));
-  assert.deepEqual(numbered.map((stone) => stone.textContent), ["1", "2"]);
+  assert.deepEqual(
+    numbered.map((stone) => stone.textContent),
+    ["1", "2"],
+  );
   assert.equal(elements.get("#solution-note").textContent, "3 at 1");
   assert.equal(elements.get("#solution-note").hidden, false);
 });
@@ -1994,7 +2042,15 @@ test("duplicate status actions and navigation are ignored while a save is pendin
     const session = sessionResponse(path, options);
     if (session) return session;
     if (path === "/api/collections") {
-      return response([{ slug: "test-collection", title: "Test collection", category: "tsumego", level: "20 kyu", problem_count: problems.length }]);
+      return response([
+        {
+          slug: "test-collection",
+          title: "Test collection",
+          category: "tsumego",
+          level: "20 kyu",
+          problem_count: problems.length,
+        },
+      ]);
     }
     if (path === "/api/collections/test-collection") {
       return response({ slug: "test-collection", title: "Test collection", problems });
@@ -2033,7 +2089,15 @@ test("a failed pending save retains the visible problem and restores controls", 
     const session = sessionResponse(path, options);
     if (session) return session;
     if (path === "/api/collections") {
-      return response([{ slug: "test-collection", title: "Test collection", category: "tsumego", level: "20 kyu", problem_count: problems.length }]);
+      return response([
+        {
+          slug: "test-collection",
+          title: "Test collection",
+          category: "tsumego",
+          level: "20 kyu",
+          problem_count: problems.length,
+        },
+      ]);
     }
     if (path === "/api/collections/test-collection") {
       return response({ slug: "test-collection", title: "Test collection", problems });
@@ -2217,7 +2281,13 @@ test("shows the recorded duration in the activity list", async () => {
   const fetchImpl = async (path) => {
     if (path === "/api/collections") {
       return response([
-        { slug: "basic", title: "Basic shapes", category: "tsumego", level: "20 kyu", problem_count: 1 },
+        {
+          slug: "basic",
+          title: "Basic shapes",
+          category: "tsumego",
+          level: "20 kyu",
+          problem_count: 1,
+        },
       ]);
     }
     if (path === "/api/collections/basic") {
@@ -2350,7 +2420,10 @@ test("a mistyped name offers to create rather than creating silently", async () 
   await context.readerTestApi.submitProfile();
 
   // Nothing was created; the reader asks first.
-  assert.deepEqual(attempts.map((attempt) => attempt.create), [false]);
+  assert.deepEqual(
+    attempts.map((attempt) => attempt.create),
+    [false],
+  );
   assert.equal(elements.get("#profile-panel").hidden, false);
   assert.equal(elements.get("#profile-create").hidden, false);
   assert.match(elements.get("#profile-error").textContent, /No profile called/);
@@ -2358,7 +2431,10 @@ test("a mistyped name offers to create rather than creating silently", async () 
 
   await context.readerTestApi.submitProfile(undefined, { create: true });
 
-  assert.deepEqual(attempts.map((attempt) => attempt.create), [false, true]);
+  assert.deepEqual(
+    attempts.map((attempt) => attempt.create),
+    [false, true],
+  );
   assert.equal(localStorage.get("static-go-reader-user"), "Grase");
 });
 

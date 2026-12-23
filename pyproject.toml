@@ -14,12 +14,12 @@ dev = [
     "pytest>=9",
     "pytest-xdist>=3.8",
     "ruff>=0.14",
+    "shellcheck-py>=0.12.0.1",
 ]
 
 [tool.ruff]
 # scripts/ builds the PDFs and belongs to the original project
 extend-exclude = ["scripts", "*.md"]
-target-version = "py312"
 line-length = 100
 # The packages live at the repository root, so that is where ruff has to look
 # for them; with "reader" here it treated `reader.auth` as a third-party import.
@@ -27,6 +27,8 @@ src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PTH"]
+# Czech texts and dashes look like typing mistakes to these rules
+ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["reader", "tests"]

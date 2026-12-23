@@ -232,7 +232,7 @@ async function requestSession(name, password, create) {
   let body = {};
   try {
     body = await response.json();
-  } catch (error) {
+  } catch (_error) {
     body = {};
   }
   return { status: response.status, body };
@@ -351,7 +351,7 @@ async function submitProfile(event, { create = false } = {}) {
   let attempt;
   try {
     attempt = await requestSession(name, password, create);
-  } catch (error) {
+  } catch (_error) {
     setProfileBusy(false);
     setProfileError(connectionErrorMessage());
     return;
@@ -456,9 +456,7 @@ function isDrillList(problems, statuses) {
 }
 
 function revisitIndexes(problems, statuses) {
-  return problems.flatMap(({ id }, index) =>
-    statuses[id]?.status === "revisit" ? [index] : [],
-  );
+  return problems.flatMap(({ id }, index) => (statuses[id]?.status === "revisit" ? [index] : []));
 }
 
 // Wraps: flags are scattered, and the one after the last in numbering is the
@@ -490,9 +488,7 @@ function indexAfterMark(problems, statuses, from) {
 
 function getSavedCollection(collectionCatalog) {
   const saved = localStorage.getItem(COLLECTION_STORAGE_KEY);
-  return collectionCatalog.some(({ slug }) => slug === saved)
-    ? saved
-    : collectionCatalog[0].slug;
+  return collectionCatalog.some(({ slug }) => slug === saved) ? saved : collectionCatalog[0].slug;
 }
 
 function getMyCollection() {
@@ -690,14 +686,13 @@ function renderCollectionList() {
     // A finished booklet is a full bar even if the count is unusable for a ratio.
     const solvedPercentage = isComplete ? 100 : (totals.solved / item.problem_count) * 100;
     const solvedPercentageLabel = isComplete ? 100 : Math.min(99, Math.round(solvedPercentage));
-    const stateClass =
-      isComplete
-        ? "collection-option--complete"
-        : totals.solved > 0
-          ? "collection-option--partial"
-          : totals.revisit > 0
-            ? "collection-option--started"
-            : "";
+    const stateClass = isComplete
+      ? "collection-option--complete"
+      : totals.solved > 0
+        ? "collection-option--partial"
+        : totals.revisit > 0
+          ? "collection-option--started"
+          : "";
     const option = document.createElement("button");
     option.type = "button";
     option.className = ["collection-option", stateClass].filter(Boolean).join(" ");
@@ -843,7 +838,9 @@ function renderBoard(problem, showSolution = false) {
   }
   board.append(grid);
 
-  const { numbered, repeats } = showSolution ? placeSolution(problem) : { numbered: new Map(), repeats: [] };
+  const { numbered, repeats } = showSolution
+    ? placeSolution(problem)
+    : { numbered: new Map(), repeats: [] };
   const placeStone = (coordinate, color, number) => {
     const position = getCoordinatePosition(coordinate);
     const stone = document.createElement("span");
@@ -874,9 +871,7 @@ function renderBoard(problem, showSolution = false) {
 
 function renderSolutionNote(repeats) {
   if (!solutionNote) return;
-  solutionNote.textContent = repeats
-    .map(({ number, at }) => `${number} at ${at}`)
-    .join(" · ");
+  solutionNote.textContent = repeats.map(({ number, at }) => `${number} at ${at}`).join(" · ");
   solutionNote.hidden = repeats.length === 0;
 }
 
@@ -885,9 +880,7 @@ function renderReader() {
     const problem = collection.problems[currentIndex];
     startProblemTimer(problem.id);
     const currentStatus = statuses[problem.id]?.status || "unseen";
-    const { solved: solvedCount, revisit: revisitCount } = getStatusTotals(
-      collection.problems,
-    );
+    const { solved: solvedCount, revisit: revisitCount } = getStatusTotals(collection.problems);
     const controlsDisabled = isSaving || isLoadingCollection;
 
     collectionTitle.textContent = collection.title;
@@ -1011,9 +1004,7 @@ async function setCurrentStatus(status) {
 
 function navigate(delta) {
   if (!hasCollection() || isSaving || isLoadingCollection || isDialogOpen()) return;
-  goToIndex(
-    Math.max(0, Math.min(collection.problems.length - 1, currentIndex + delta)),
-  );
+  goToIndex(Math.max(0, Math.min(collection.problems.length - 1, currentIndex + delta)));
 }
 
 function goToIndex(index) {
@@ -1366,9 +1357,7 @@ function getProfilePanelFocusables() {
     profileCreateButton,
     profileSignOutButton,
     closeProfilePanelButton,
-  ].filter(
-    (element) => element && !element.disabled && !element.hidden,
-  );
+  ].filter((element) => element && !element.disabled && !element.hidden);
 }
 
 function trapProfilePanelFocus(event) {
@@ -1579,7 +1568,7 @@ async function refreshRole() {
   }
   try {
     applyRole((await fetchJson("/api/session")).admin);
-  } catch (error) {
+  } catch (_error) {
     // Losing the button is the safe direction, and every other request will
     // report a broken session in its own right.
     applyRole(false);
@@ -1987,9 +1976,10 @@ function renderReportsFilters() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = key === reportsFilter ? "stats-window is-active" : "stats-window";
-    button.textContent = key === "open" && loadedReports.length > 0
-      ? `${label} (${loadedReports.filter((report) => !report.resolved).length})`
-      : label;
+    button.textContent =
+      key === "open" && loadedReports.length > 0
+        ? `${label} (${loadedReports.filter((report) => !report.resolved).length})`
+        : label;
     button.setAttribute("aria-pressed", key === reportsFilter ? "true" : "false");
     button.disabled = isLoadingReports;
     button.addEventListener("click", () => {
@@ -2362,7 +2352,7 @@ async function registerServiceWorker() {
     return await navigator.serviceWorker.register(readerPath("/sw.js"), {
       scope: readerPath("/"),
     });
-  } catch (error) {
+  } catch (_error) {
     return undefined;
   }
 }

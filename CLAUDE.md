@@ -336,11 +336,9 @@ uv run python -m reader.admin list                 # marks who holds it
 ## Checks before committing
 
 ```bash
-uv run python -m unittest                              # server + storage
-node --test tests/test_app.mjs tests/test_browser_grid.mjs tests/test_browser_collections.mjs
+just check                                             # everything except the browser tests
+node --test tests/test_browser_grid.mjs tests/test_browser_collections.mjs
 node --test tests/test_browser_service_worker.mjs      # slow, needs playwright
-uvx ruff format --check reader tests
-uvx ruff check reader tests
 ```
 
 `uv run`, not `python3`: the server needs the `.venv` that `uv sync` builds. The

@@ -12,11 +12,10 @@ use by default and listens at `http://127.0.0.1:8000/`.
 From the repository root:
 
 ```bash
-uv run python -m reader.server
-uv run python -m unittest -v
-node --test tests/test_app.mjs tests/test_browser_grid.mjs tests/test_browser_collections.mjs
-uvx ruff format --check reader tests
-uvx ruff check reader tests
+just setup
+just dev      # http://127.0.0.1:8124/, data in dev-data/
+just check    # ruff, shellcheck, Biome, basedpyright and the tests
+node --test tests/test_browser_grid.mjs tests/test_browser_collections.mjs   # need a browser
 ```
 
 The reader is a FastAPI application served by uvicorn, with pydantic validating

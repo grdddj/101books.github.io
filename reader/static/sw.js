@@ -32,7 +32,9 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((names) =>
         Promise.all(
-          names.filter((name) => !name.startsWith(CACHE_VERSION)).map((name) => caches.delete(name)),
+          names
+            .filter((name) => !name.startsWith(CACHE_VERSION))
+            .map((name) => caches.delete(name)),
         ),
       )
       .then(() => self.clients.claim()),
@@ -40,7 +42,7 @@ self.addEventListener("activate", (event) => {
 });
 
 function isCacheable(response) {
-  return response && response.ok && response.type === "basic";
+  return response?.ok && response.type === "basic";
 }
 
 // The origin sends Cache-Control: no-cache, but a worker's plain fetch() still

@@ -7,8 +7,7 @@ set -eu #x
 download() {
   book_name="$1"
   book_url="$2"
-  book_id="$(echo $book_url | cut -d/ -f2)"
-  chapter_id="$(echo $book_url | cut -d/ -f3)"
+  chapter_id="$(echo "$book_url" | cut -d/ -f3)"
   curl --proxy "socks5h://localhost:9050" "https://www.101weiqi.com/book$book_url" --silent |\
         htmlq --text "div.timus.card-wrapper span span" |\
         while read -r problem_id; do

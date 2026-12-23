@@ -30,7 +30,7 @@ if [[ ${1:-} == "--remove" ]]; then
 fi
 
 id -u "${RUN_USER}" >/dev/null 2>&1 || die "user '${RUN_USER}' does not exist"
-systemctl list-unit-files "${SERVICE}" --no-legend | grep -q . \
+[[ -n $(systemctl list-unit-files "${SERVICE}" --no-legend) ]] \
     || die "${SERVICE} is not installed; run deploy/deploy.sh first"
 
 # Sudoers matches the command line literally, so each spelling the caller might
@@ -63,7 +63,7 @@ install -o root -g root -m 0440 "${temporary_file}" "${SUDOERS_FILE}"
 visudo --check >/dev/null || die "sudoers set is now invalid; remove ${SUDOERS_FILE}"
 
 log "Verifying"
-if sudo -l -U "${RUN_USER}" 2>/dev/null | grep -q "systemctl restart ${SERVICE}"; then
+if [[ $(sudo -l -U "${RUN_USER}" 2>/dev/null) == *"systemctl restart ${SERVICE}"* ]]; then
     echo "rule active for ${RUN_USER}"
 else
     echo "rule installed; run 'sudo -l' as ${RUN_USER} to confirm"

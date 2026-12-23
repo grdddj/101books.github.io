@@ -98,7 +98,13 @@ async function measureGrid(windowSize) {
     assert.deepEqual(results, [
       { name: "ten-by-five", vertical: 10, horizontal: 5, squareCells: true, stonesAligned: true },
       { name: "nine-by-six", vertical: 9, horizontal: 6, squareCells: true, stonesAligned: true },
-      { name: "eight-by-eight", vertical: 8, horizontal: 8, squareCells: true, stonesAligned: true },
+      {
+        name: "eight-by-eight",
+        vertical: 8,
+        horizontal: 8,
+        squareCells: true,
+        stonesAligned: true,
+      },
       { name: "five-by-ten", vertical: 5, horizontal: 10, squareCells: true, stonesAligned: true },
     ]);
   } finally {
@@ -106,7 +112,9 @@ async function measureGrid(windowSize) {
   }
 }
 
-test("Chromium renders every explicit grid line at square-cell spacing", { skip: !chromium }, async () => {
+test("Chromium renders every explicit grid line at square-cell spacing", {
+  skip: !chromium,
+}, async () => {
   for (const windowSize of WINDOW_SIZES) {
     await measureGrid(windowSize);
   }

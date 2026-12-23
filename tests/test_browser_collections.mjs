@@ -317,8 +317,13 @@ async function startReaderServer(progressPath, basePath = "") {
       return;
     }
     if (pathname.startsWith(path("/api/collections/"))) {
-      const collection = collections[decodeURIComponent(pathname.slice(path("/api/collections/").length))];
-      response(reply, collection ? 200 : 404, JSON.stringify(collection ?? { error: "Unknown collection" }));
+      const collection =
+        collections[decodeURIComponent(pathname.slice(path("/api/collections/").length))];
+      response(
+        reply,
+        collection ? 200 : 404,
+        JSON.stringify(collection ?? { error: "Unknown collection" }),
+      );
       return;
     }
     if (pathname === path("/api/progress")) {
@@ -362,7 +367,9 @@ async function startReaderServer(progressPath, basePath = "") {
   };
 }
 
-test("Chromium loads a collection URL and restores it with browser Back", { skip: !chromium }, async () => {
+test("Chromium loads a collection URL and restores it with browser Back", {
+  skip: !chromium,
+}, async () => {
   const directory = await mkdtemp(join(process.cwd(), ".go-reader-collections-"));
   const progressPath = join(directory, "progress.json");
   await writeFile(
@@ -417,12 +424,16 @@ test("Chromium loads a collection URL and restores it with browser Back", { skip
       nextPathname: "/collections/200-basic-go-problems/2",
     });
   } finally {
-    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
     await rm(directory, { force: true, recursive: true });
   }
 });
 
-test("Chromium keeps collection navigation inside a configured base path", { skip: !chromium }, async () => {
+test("Chromium keeps collection navigation inside a configured base path", {
+  skip: !chromium,
+}, async () => {
   const directory = await mkdtemp(join(process.cwd(), ".go-reader-base-path-"));
   const progressPath = join(directory, "progress.json");
   await writeFile(progressPath, JSON.stringify({ problems: {} }));
@@ -440,18 +451,19 @@ test("Chromium keeps collection navigation inside a configured base path", { ski
     assert.ok(match, "Chromium did not return the base-path test result");
     const result = JSON.parse(match[1]);
     assert.equal(result.selectedPathname, "/tsumego/collections/advanced/1");
-    assert.equal(
-      result.restoredPathname,
-      "/tsumego/collections/200-basic-go-problems/1",
-    );
+    assert.equal(result.restoredPathname, "/tsumego/collections/200-basic-go-problems/1");
     assert.equal(result.nextPathname, "/tsumego/collections/200-basic-go-problems/2");
   } finally {
-    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
     await rm(directory, { force: true, recursive: true });
   }
 });
 
-test("Chromium opens and closes the read-only activity dialog below a base path", { skip: !chromium }, async () => {
+test("Chromium opens and closes the read-only activity dialog below a base path", {
+  skip: !chromium,
+}, async () => {
   const directory = await mkdtemp(join(process.cwd(), ".go-reader-activity-"));
   const progressPath = join(directory, "progress.json");
   await writeFile(progressPath, JSON.stringify({ problems: {} }));
@@ -484,12 +496,16 @@ test("Chromium opens and closes the read-only activity dialog below a base path"
     assert.match(result.activityEntries[0], /^Solved · 200 Basic Go Problems · Problem 1 · /);
     assert.match(result.activityEntries[1], /^Revisit · Advanced shapes · Problem 2 · /);
   } finally {
-    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
     await rm(directory, { force: true, recursive: true });
   }
 });
 
-test("Chromium recovers from the direct invalid collection route", { skip: !chromium }, async () => {
+test("Chromium recovers from the direct invalid collection route", {
+  skip: !chromium,
+}, async () => {
   const directory = await mkdtemp(join(process.cwd(), ".go-reader-invalid-collection-"));
   const progressPath = join(directory, "progress.json");
   await writeFile(progressPath, JSON.stringify({ problems: {} }));
@@ -503,9 +519,7 @@ test("Chromium recovers from the direct invalid collection route", { skip: !chro
       "--virtual-time-budget=4000",
       invalidUrl,
     ]);
-    const match = stdout.match(
-      /<pre id="browser-invalid-collection-result">([^<]*)<\/pre>/,
-    );
+    const match = stdout.match(/<pre id="browser-invalid-collection-result">([^<]*)<\/pre>/);
     assert.ok(match, "Chromium did not return the invalid-route recovery result");
     assert.deepEqual(JSON.parse(match[1]), {
       initialTitle: "Go problem reader",
@@ -515,7 +529,9 @@ test("Chromium recovers from the direct invalid collection route", { skip: !chro
       recoveredPathname: "/collections/200-basic-go-problems/1",
     });
   } finally {
-    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
     await rm(directory, { force: true, recursive: true });
   }
 });

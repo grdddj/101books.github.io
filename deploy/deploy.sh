@@ -83,7 +83,7 @@ sudo -u "${RUN_USER}" env -C "${APP_DIR}" "${UV}" sync --frozen \
     || die "uv sync failed"
 
 # Refuse to steal a port that some other process already owns.
-if ss -lnt "sport = :${PORT}" | grep -q LISTEN; then
+if [[ $(ss -lnt "sport = :${PORT}") == *LISTEN* ]]; then
     systemctl is-active --quiet "${SERVICE_NAME}" \
         || die "port ${PORT} is already in use by another process"
 fi

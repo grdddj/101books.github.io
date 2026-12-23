@@ -4,8 +4,8 @@
 // drive one.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createRequire } from "node:module";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -61,8 +61,18 @@ async function withReader(port, run) {
   const base = `http://127.0.0.1:${port}/tsumego/`;
   const server = spawn(
     readerPython,
-    ["-m", "reader.server", "--host", "127.0.0.1", "--port", String(port),
-     "--base-path", "/tsumego", "--data-dir", join(root, "data")],
+    [
+      "-m",
+      "reader.server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--base-path",
+      "/tsumego",
+      "--data-dir",
+      join(root, "data"),
+    ],
     { cwd: root, stdio: "ignore" },
   );
   try {
@@ -101,7 +111,9 @@ async function openReader(browser, base) {
   return { context, page };
 }
 
-test("a deployed stylesheet reaches a browser that already installed the worker", { skip }, async () => {
+test("a deployed stylesheet reaches a browser that already installed the worker", {
+  skip,
+}, async () => {
   await withReader(8211, async ({ base, root, browser }) => {
     const deployedCss = await readFile(cssPath, "utf8");
     // replaceAll, not replace: the green is used by more than one rule now, and
@@ -111,15 +123,23 @@ test("a deployed stylesheet reaches a browser that already installed the worker"
     await writeFile(servedCss, olderCss);
 
     const { context, page } = await openReader(browser, base);
-    const before = await page.evaluate(() => getComputedStyle(document.querySelector("#solved")).backgroundColor);
+    const before = await page.evaluate(
+      () => getComputedStyle(document.querySelector("#solved")).backgroundColor,
+    );
     assert.equal(before, "rgb(171, 205, 239)", "the older stylesheet should be in force first");
 
     await writeFile(servedCss, deployedCss);
     await page.reload({ waitUntil: "load" });
     await page.waitForTimeout(2000);
 
-    const after = await page.evaluate(() => getComputedStyle(document.querySelector("#solved")).backgroundColor);
-    assert.equal(after, "rgb(31, 122, 77)", "the worker must not keep serving the superseded stylesheet");
+    const after = await page.evaluate(
+      () => getComputedStyle(document.querySelector("#solved")).backgroundColor,
+    );
+    assert.equal(
+      after,
+      "rgb(31, 122, 77)",
+      "the worker must not keep serving the superseded stylesheet",
+    );
     await context.close();
   });
 });
@@ -149,7 +169,9 @@ test("the reader still works with the server unreachable", { skip }, async () =>
 
     await page.evaluate(() => document.querySelector("#solved").click());
     await page.waitForTimeout(1500);
-    const feedback = await page.evaluate(() => document.querySelector("#status-feedback").textContent);
+    const feedback = await page.evaluate(
+      () => document.querySelector("#status-feedback").textContent,
+    );
     assert.match(feedback, /Progress was not saved/);
     await context.close();
   });

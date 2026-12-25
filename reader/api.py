@@ -24,6 +24,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from reader.admins import AdminStore
 from reader.auth import AuthError, AuthStore
+from reader.events import Event
+from reader.logs import RequestLog
 from reader.metrics import EventLog
 from reader.version import git_version
 
@@ -197,7 +199,7 @@ def create_app(
                 return value.split(",")[0].strip()
         return request.client.host if request.client else ""
 
-    def record(request: Request, event: str, **fields: object) -> None:
+    def record(request: Request, event: Event, **fields: object) -> None:
         event_log.record(event, ip=client_ip(request), **fields)
 
     def authenticated_user(request: Request) -> str | None:
@@ -205,7 +207,9 @@ def create_app(
         prefix = "Bearer "
         if not header.startswith(prefix):
             return None
-        return auth_store.user_for_token(header[len(prefix) :])
+        user = auth_store.user_for_token(header[len(prefix) :])
+        request.state.user = user
+        return user
 
     def is_admin(user: str | None) -> bool:
         # Read per request rather than cached, so `reader.admin grant-admin`
@@ -249,7 +253,7 @@ def create_app(
         )
         record(
             request,
-            "request.failed",
+            Event.REQUEST_FAILED,
             route=request.url.path,
             method=request.method,
             error=type(exception).__name__,
@@ -257,6 +261,7 @@ def create_app(
         return error(HTTPStatus.INTERNAL_SERVER_ERROR, "The reader failed to handle that request.")
 
     app.add_middleware(UnhandledErrorMiddleware, on_error=handle_unhandled)
+    app.add_middleware(RequestLog)
 
     def reader_shell() -> Response:
         try:
@@ -327,7 +332,7 @@ def create_app(
             return error(HTTPStatus.BAD_REQUEST, "Unexpected query")
         user = authenticated_user(request)
         if user is None:
-            record(request, "session.unauthenticated", route="/api/progress")
+            record(request, Event.SESSION_UNAUTHENTICATED, route="/api/progress")
             return error(HTTPStatus.UNAUTHORIZED, "Sign in required")
         try:
             problems = progress_store.get_user(user)
@@ -359,7 +364,7 @@ def create_app(
             )
             record(
                 request,
-                "progress.set",
+                Event.PROGRESS_SET,
                 user=user,
                 problem_id=body.problem_id,
                 status=body.status,
@@ -396,14 +401,14 @@ def create_app(
             report_store.record(user, body.problem_id, text)
         except OSError:
             return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Report storage is unavailable")
-        record(request, "problem.reported", user=user, problem_id=body.problem_id)
+        record(request, Event.PROBLEM_REPORTED, user=user, problem_id=body.problem_id)
         return json_response(HTTPStatus.CREATED, {"reported": True}, cache_control="no-store")
 
-    def admin_caller(request: Request, refusal_event: str) -> "str | JSONResponse":
+    def admin_caller(request: Request, refusal_event: Event) -> "str | JSONResponse":
         """The admin behind the request, or the reply that turns them away."""
         user = authenticated_user(request)
         if user is None:
-            record(request, "session.unauthenticated", route="/api/reports")
+            record(request, Event.SESSION_UNAUTHENTICATED, route="/api/reports")
             return error(HTTPStatus.UNAUTHORIZED, "Sign in required")
         if not is_admin(user):
             record(request, refusal_event, user=user)
@@ -429,7 +434,7 @@ def create_app(
 
     @readable(route("/api/reports"))
     def _list_reports(request: Request) -> Response:
-        caller = admin_caller(request, "reports.refused")
+        caller = admin_caller(request, Event.REPORTS_REFUSED)
         if isinstance(caller, Response):
             return caller
         try:
@@ -437,7 +442,7 @@ def create_app(
         except OSError:
             return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Report storage is unavailable")
         reports = [described_report(entry) for entry in entries[:MAX_LISTED_REPORTS]]
-        record(request, "reports.viewed", user=caller, count=len(reports))
+        record(request, Event.REPORTS_VIEWED, user=caller, count=len(reports))
         return json_response(HTTPStatus.OK, {"reports": reports}, cache_control="no-store")
 
     @app.put(route("/api/reports"))
@@ -450,7 +455,7 @@ def create_app(
             return error(HTTPStatus.BAD_REQUEST, validation_message(failure))
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as failure:
             return error(HTTPStatus.BAD_REQUEST, str(failure))
-        caller = admin_caller(request, "reports.refused")
+        caller = admin_caller(request, Event.REPORTS_REFUSED)
         if isinstance(caller, Response):
             return caller
         try:
@@ -461,7 +466,7 @@ def create_app(
             return error(HTTPStatus.NOT_FOUND, "Unknown report")
         record(
             request,
-            "report.resolved",
+            Event.REPORT_RESOLVED,
             user=caller,
             report_id=body.report_id,
             resolved=body.resolved,
@@ -503,7 +508,7 @@ def create_app(
                     "problem_number": problem_number,
                 }
             )
-        record(request, "activity.viewed", user=user, count=len(enriched_events))
+        record(request, Event.ACTIVITY_VIEWED, user=user, count=len(enriched_events))
         return json_response(HTTPStatus.OK, {"events": enriched_events}, cache_control="no-store")
 
     @readable(route("/api/stats"))
@@ -515,12 +520,12 @@ def create_app(
             return error(HTTPStatus.BAD_REQUEST, "Invalid stats window")
         user = authenticated_user(request)
         if user is None:
-            record(request, "session.unauthenticated", route="/api/stats")
+            record(request, Event.SESSION_UNAUTHENTICATED, route="/api/stats")
             return error(HTTPStatus.UNAUTHORIZED, "Sign in required")
         if not is_admin(user):
             # Deliberately a 403 naming no route detail: a signed-in visitor may
             # know the endpoint exists, they simply may not read it.
-            record(request, "stats.refused", user=user)
+            record(request, Event.STATS_REFUSED, user=user)
             return error(HTTPStatus.FORBIDDEN, "Not permitted")
         try:
             days = DEFAULT_STATS_DAYS if not windows else parse_stats_days(windows[0])
@@ -530,7 +535,7 @@ def create_app(
             payload = usage_report(days)
         except OSError:
             return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Usage data is unavailable")
-        record(request, "stats.viewed", user=user, days=days)
+        record(request, Event.STATS_VIEWED, user=user, days=days)
         return json_response(HTTPStatus.OK, payload, cache_control="no-store")
 
     @readable(route("/api/session"))
@@ -575,7 +580,7 @@ def create_app(
         except AuthError as failure:
             record(
                 request,
-                "session.rejected",
+                Event.SESSION_REJECTED,
                 user=user,
                 status=failure.status,
                 reason=type(failure).__name__,
@@ -586,7 +591,11 @@ def create_app(
         except OSError:
             return error(HTTPStatus.INTERNAL_SERVER_ERROR, "Credential storage is unavailable")
 
-        record(request, "session.created" if result.created else "session.login", user=result.user)
+        record(
+            request,
+            Event.SESSION_CREATED if result.created else Event.SESSION_LOGIN,
+            user=result.user,
+        )
         return json_response(
             HTTPStatus.OK,
             {
@@ -603,7 +612,7 @@ def create_app(
         # Tokens are stateless, so there is nothing to revoke: this exists so
         # that signing out is visible at all. Without it the server cannot know
         # a session ended, because sign-out is otherwise pure localStorage.
-        record(request, "session.logout", user=authenticated_user(request))
+        record(request, Event.SESSION_LOGOUT, user=authenticated_user(request))
         return json_response(HTTPStatus.OK, {"signed_out": True}, cache_control="no-store")
 
     # Registered after every real API route so that only unknown ones land here,

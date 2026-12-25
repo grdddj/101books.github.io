@@ -146,7 +146,8 @@ when summer time ends is still unambiguous.
 
 ## Event log
 
-Every action the server sees is appended to `reader-data/metrics/<date>.jsonl`,
+Every action the server sees is a member of `Event` in `reader/events.py`. It goes to the journal and is appended to
+`reader-data/metrics/<date>.jsonl`,
 one JSON object per line: sign-ins, sign-outs, rejected sign-ins *with the
 reason*, unauthenticated requests, problems marked (with how long they took) and
 activity views. Files are per day, so pruning is deleting whole files; nothing is

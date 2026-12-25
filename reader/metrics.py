@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from reader.clock import stamp
+from reader.events import Event
+from reader.logs import log_event
 
 
 class EventLog:
@@ -26,8 +28,10 @@ class EventLog:
         self.directory = data_directory / "metrics"
         self._guard: LockType = threading.Lock()
 
-    def record(self, event: str, **fields: Any) -> None:
-        entry: dict[str, Any] = {"timestamp": self._now(), "event": event}
+    def record(self, event: Event, **fields: Any) -> None:
+        """The file is kept for good, the journal only for some months."""
+        log_event(event, **fields)
+        entry: dict[str, Any] = {"timestamp": self._now(), "event": event.value}
         # Passwords and tokens are never fields; the callers pass outcomes.
         entry.update({key: value for key, value in fields.items() if value is not None})
         line = json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n"

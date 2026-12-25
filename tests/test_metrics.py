@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from reader.events import Event
 from reader.metrics import EventLog
 
 
@@ -19,7 +20,7 @@ class EventLogTests(unittest.TestCase):
         self.log = EventLog(self.root)
 
     def test_events_round_trip_with_their_fields(self) -> None:
-        self.log.record("session.login", user="ada", ip="203.0.113.4")
+        self.log.record(Event.SESSION_LOGIN, user="ada", ip="203.0.113.4")
 
         (entry,) = self.log.read()
 
@@ -28,8 +29,17 @@ class EventLogTests(unittest.TestCase):
         self.assertEqual(entry["ip"], "203.0.113.4")
         self.assertIn(_offset(entry["timestamp"]), {timedelta(hours=1), timedelta(hours=2)})
 
+    def test_an_event_goes_to_the_journal_too(self) -> None:
+        with self.assertLogs("event", "INFO") as journal:
+            self.log.record(Event.SESSION_LOGIN, user="ada")
+
+        self.assertEqual(
+            journal.records[0].__dict__["fields"],
+            {"event": "session.login", "context": {"user": "ada"}},
+        )
+
     def test_absent_fields_are_omitted_rather_than_stored_as_null(self) -> None:
-        self.log.record("session.logout", user=None, ip="203.0.113.4")
+        self.log.record(Event.SESSION_LOGOUT, user=None, ip="203.0.113.4")
 
         (entry,) = self.log.read()
 
@@ -37,7 +47,7 @@ class EventLogTests(unittest.TestCase):
 
     def test_events_are_written_one_per_line_in_a_file_per_day(self) -> None:
         for index in range(3):
-            self.log.record("progress.set", user="ada", problem_id=f"p{index}")
+            self.log.record(Event.PROGRESS_SET, user="ada", problem_id=f"p{index}")
 
         files = list(self.log.directory.glob("*.jsonl"))
         self.assertEqual(len(files), 1)
@@ -51,14 +61,14 @@ class EventLogTests(unittest.TestCase):
         # the person reading it, or an evening lands in two files.
         self.log._now = lambda: "2026-07-02T00:30:00.000000+02:00"  # type: ignore[method-assign]
 
-        self.log.record("progress.set", user="ada")
+        self.log.record(Event.PROGRESS_SET, user="ada")
 
         self.assertEqual(
             [path.name for path in self.log.directory.glob("*.jsonl")], ["2026-07-02.jsonl"]
         )
 
     def test_the_directory_is_private_because_it_holds_addresses(self) -> None:
-        self.log.record("session.login", user="ada", ip="203.0.113.4")
+        self.log.record(Event.SESSION_LOGIN, user="ada", ip="203.0.113.4")
 
         self.assertEqual(self.log.directory.stat().st_mode & 0o777, 0o700)
 
@@ -67,14 +77,14 @@ class EventLogTests(unittest.TestCase):
         self.log.directory.parent.mkdir(parents=True, exist_ok=True)
         self.log.directory.write_text("not a directory", encoding="utf-8")
 
-        self.log.record("session.login", user="ada")  # must not raise
+        self.log.record(Event.SESSION_LOGIN, user="ada")  # must not raise
 
     def test_a_truncated_line_does_not_discard_the_rest(self) -> None:
-        self.log.record("session.login", user="ada")
+        self.log.record(Event.SESSION_LOGIN, user="ada")
         path = next(self.log.directory.glob("*.jsonl"))
         with path.open("a", encoding="utf-8") as log_file:
             log_file.write('{"event": "torn\n')
-        self.log.record("session.logout", user="ada")
+        self.log.record(Event.SESSION_LOGOUT, user="ada")
 
         events = [entry["event"] for entry in self.log.read()]
 

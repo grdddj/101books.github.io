@@ -31,20 +31,20 @@ Consequences that matter more than they look:
 
 | What | Where |
 |---|---|
-| Public URL | `https://jirkuvserver.cz/tsumego/` |
-| Local origin | `http://127.0.0.1:8123/tsumego/` |
+| Public URL | `https://tsumego.jirkuvserver.cz/` |
+| Local origin | `http://127.0.0.1:8123/` |
 | Unit | `tsumego.service` (systemd, user `jirka`) |
 | Code | this checkout |
 | Progress data | `reader-data/users/*.json` |
-| Apache | `/etc/apache2/conf-available/tsumego.conf`, included from the `*:443` vhost of `jirkuvserver.cz-le-ssl.conf` |
+| Apache | `tsumego.jirkuvserver.cz-le-ssl.conf`, copy in `~/apache_configs`; the old `/tsumego/` leads there |
 
 ```bash
 just deploy                          # check, install, restart, verify
-sudo ./deploy/deploy.sh              # new server only: also wires up Apache
-sudo ./deploy/deploy.sh --uninstall  # remove service + Apache wiring
+sudo ./deploy/deploy.sh              # new server only
+sudo ./deploy/deploy.sh --uninstall  # remove the service
 
 journalctl -u tsumego -n 50              # logs
-curl --fail http://127.0.0.1:8123/tsumego/healthz
+curl --fail http://127.0.0.1:8123/healthz
 ```
 
 `restart`, `start`, `stop` and `journalctl` for this unit run **without a
@@ -80,13 +80,13 @@ The public domain is proxied by Cloudflare. This has bitten us twice:
 
 - Assets carry no content hash, so the server sends `Cache-Control: no-cache`
   and Cloudflare is set to **Respect Existing Headers**. Expect
-  `cf-cache-status: REVALIDATED` on `/tsumego/app.js`. If it ever reads `HIT`
+  `cf-cache-status: REVALIDATED` on `/app.js`. If it ever reads `HIT`
   with an `age`, the edge is serving stale code.
 - After changing a static asset, verify what the **public** URL serves, not just
   the origin. They can disagree for hours.
 
 ```bash
-curl -sI https://jirkuvserver.cz/tsumego/app.js | grep -iE 'cache-control|cf-cache-status'
+curl -sI https://tsumego.jirkuvserver.cz/app.js | grep -iE 'cache-control|cf-cache-status'
 ```
 
 Purging requires the Cloudflare dashboard (Caching -> Configuration -> Purge
@@ -307,7 +307,7 @@ document in memory and will overwrite your change on its next save. Import
 through the API instead:
 
 ```bash
-curl -X PUT http://127.0.0.1:8123/tsumego/api/progress \
+curl -X PUT http://127.0.0.1:8123/api/progress \
   -H 'Content-Type: application/json' \
   -d '{"user":"jirka","problem_id":"200-basic-go-problems:24176/174139@1","status":"solved"}'
 ```

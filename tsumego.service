@@ -7,7 +7,7 @@ Wants=network-online.target
 User=jirka
 Group=jirka
 WorkingDirectory=/home/jirka/101books.github.io
-ExecStart=/home/jirka/101books.github.io/.venv/bin/python -m reader.server --port 8123 --base-path /tsumego --data-dir /home/jirka/101books.github.io/reader-data
+ExecStart=/home/jirka/101books.github.io/.venv/bin/python -m reader.server --port 8123 --data-dir /home/jirka/101books.github.io/reader-data
 Environment=PYTHONDONTWRITEBYTECODE=1
 Restart=always
 RestartSec=5

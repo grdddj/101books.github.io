@@ -282,8 +282,7 @@ screen and opened without browser chrome. On Android use Chrome's **Install app*
 It requires HTTPS, which the production deployment already provides.
 
 Every URL in [the manifest](reader/static/manifest.webmanifest) is relative, so
-the same document works at the root during development and below `/tsumego/` in
-production without substitution. [The service worker](reader/static/sw.js)
+the same document works at the root and below a path without substitution. [The service worker](reader/static/sw.js)
 derives its own base from its script location; because it is served from the
 reader root, its default scope is exactly the reader and nothing else on the
 domain.
@@ -323,13 +322,13 @@ Regenerate the icons after changing the artwork:
 ./tools/generate-icons.sh   # needs ImageMagick
 ```
 
-## Deploy below `/tsumego/`
+## Deploy
 
 The production process listens only on loopback while Apache publishes it at
-`https://jirkuvserver.cz/tsumego/`. The base path is part of the application
-configuration: it prefixes reader pages, static assets, API requests, direct
-collection links, and browser Back/Forward history. Root behavior remains the
-default when `--base-path` is omitted.
+`https://tsumego.jirkuvserver.cz/`; the old address `jirkuvserver.cz/tsumego/` leads
+there. The app can also run below a path: `--base-path` prefixes reader pages,
+static assets, API requests, direct collection links, and browser Back/Forward
+history. The server does not use it.
 
 The service follows `~/app-standard` on the server. To publish a commit there:
 
@@ -343,9 +342,8 @@ repository, restarts, and waits until `/healthz` reports the new commit. If it
 does not, the last deployed commit is started again. The service sees only this
 checkout and writes only to `reader-data/`.
 
-[`deploy/deploy.sh`](deploy/deploy.sh) is for a new server: it also enables
-Apache's proxy modules and includes `/etc/apache2/conf-available/tsumego.conf`
-from the `*:443` virtual host. `--uninstall` removes the service and the wiring.
+[`deploy/deploy.sh`](deploy/deploy.sh) is for a new server; `--uninstall`
+removes the service. The Apache site is kept in `~/apache_configs/tsumego.jirkuvserver.cz.conf`.
 
 The equivalent process command is:
 
@@ -353,7 +351,6 @@ The equivalent process command is:
 uv run python -m reader.server \
   --host 127.0.0.1 \
   --port 8123 \
-  --base-path /tsumego \
   --data-dir reader-data
 ```
 
@@ -389,8 +386,7 @@ running server rather than editing the JSON, which the process holds in memory.
 
 Profiles are password-protected, so reaching the URL is no longer enough to open
 somebody else's progress. Anyone who reaches it can still create a profile of
-their own; `deploy/deploy.sh` writes a commented-out Basic authentication block
-into the Apache fragment if you would rather gate the whole site.
+their own. To gate the whole site, add Basic authentication to its Apache config.
 
 ### Restarting without a password
 

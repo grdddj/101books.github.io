@@ -6,8 +6,8 @@ Wants=network-online.target
 [Service]
 User=jirka
 Group=jirka
-WorkingDirectory=/home/jirka/101books.github.io
-ExecStart=/home/jirka/101books.github.io/.venv/bin/python -m reader.server --port 8123 --data-dir /home/jirka/101books.github.io/reader-data
+WorkingDirectory=/home/jirka/tsumego
+ExecStart=/home/jirka/tsumego/.venv/bin/python -m reader.server --port 8123 --data-dir /home/jirka/tsumego/reader-data
 Environment=PYTHONDONTWRITEBYTECODE=1
 Restart=always
 RestartSec=5
@@ -16,8 +16,8 @@ TasksMax=100
 
 # The home folder is empty for the app, except for its own code and data
 ProtectHome=tmpfs
-BindReadOnlyPaths=/home/jirka/101books.github.io
-BindPaths=/home/jirka/101books.github.io/reader-data
+BindReadOnlyPaths=/home/jirka/tsumego
+BindPaths=/home/jirka/tsumego/reader-data
 InaccessiblePaths=-/run/docker.sock
 
 CapabilityBoundingSet=
